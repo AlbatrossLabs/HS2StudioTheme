@@ -94,6 +94,15 @@ namespace HS2StudioTheme
             // The lists end where the column's glass ends.
             if (_backdrop != null)
                 foreach (var p in _panels) if (p != null) p.FitBottomTo(_backdrop);
+
+            // Third-column menus: same top as the list beside them, same first-row gap, same bottom.
+            if (_backdrop != null)
+                foreach (var kv in _subMenus)
+                {
+                    if (kv.Key == null) continue;
+                    kv.Key.AlignTopTo(kv.Value);
+                    kv.Key.FitBottomTo(_backdrop);
+                }
         }
 
         /// <summary>
@@ -133,6 +142,8 @@ namespace HS2StudioTheme
         /// Joint), the item / light / folder / route / camera panels, and the floating windows that go
         /// with them (animation controller, outfit panel, route controller).
         /// </summary>
+        private readonly List<KeyValuePair<ThemedPanel, RectTransform>> _subMenus = new List<KeyValuePair<ThemedPanel, RectTransform>>();
+
         private void StyleAnimPanels(Transform manipulate)
         {
             var targets = new List<Transform>();
@@ -150,6 +161,31 @@ namespace HS2StudioTheme
                 catch (System.Exception e) { StudioThemePlugin.Log.LogWarning("Couldn't style " + t.name + ": " + e); }
             }
 
+            // Menus a list opens (Kinematics: FK, IK, Gaze...): a third column, lined up with the list later,
+            // once the main column's glass exists.
+            var charaRoot = manipulate.Find("00_Chara/00_Root");
+            var rootRt = charaRoot as RectTransform;
+            if (rootRt != null)
+            {
+                var c = new Vector3[4];
+                rootRt.GetWorldCorners(c);
+                float top = c[1].y, right = c[2].x;
+                foreach (var sub in manipulate.Find("00_Chara").GetComponentsInChildren<ThemedPanel>(true))
+                {
+                    if (sub.transform == charaRoot || sub.Scroll == null || sub.Scroll.content == null) continue;
+                    var srt = (RectTransform)sub.transform;
+                    if (srt.anchorMin != srt.anchorMax || srt.pivot.y != 1f) continue;   // fixed-size, top-pinned lists only
+                    if (srt.rect.width > 200f) continue;                                // a menu, not a big panel
+                    bool rows = false;
+                    for (int i = 0; i < sub.Scroll.content.childCount && !rows; i++)
+                        rows = sub.Scroll.content.GetChild(i).GetComponent<Button>() != null;
+                    if (!rows) continue;
+                    srt.GetWorldCorners(c);
+                    if (c[0].x < right - 1f || Mathf.Abs(c[1].y - top) > 40f * Mathf.Abs(srt.lossyScale.y)) continue;
+                    _subMenus.Add(new KeyValuePair<ThemedPanel, RectTransform>(sub, rootRt));
+                }
+            }
+
             // Kinematics' panels and Joint Adjustment: give the last row room at the bottom.
             var chara = manipulate.Find("00_Chara");
             if (chara != null)
@@ -160,6 +196,7 @@ namespace HS2StudioTheme
                     var fit = PanelFit.Attach(chara.Find(path) as RectTransform);
                     if (fit != null) _undo.Add(fit.Remove);
                 }
+                ControlStyler.MatchIkLabels(chara.Find("02_Kinematic/00_FK"), _undo);
             }
 
             // Current State: empty accessory slots fold away.
@@ -220,6 +257,7 @@ namespace HS2StudioTheme
             foreach (var p in _panels) if (p != null) p.Remove();
             _tiles.Clear();
             _panels.Clear();
+            _subMenus.Clear();
             // Immediately, so re-applying in the same frame can add a fresh one.
             if (_backdrop != null) Object.DestroyImmediate(_backdrop);
             _backdrop = null;

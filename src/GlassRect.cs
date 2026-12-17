@@ -8,7 +8,7 @@ namespace HS2StudioTheme
     /// behind the main menu column: it sits on the column's own object (a parent draws before its
     /// children), so no new sibling is added and nothing in the game's hierarchy shifts.
     /// </summary>
-    internal class GlassRect : MaskableGraphic
+    internal class GlassRect : MaskableGraphic, ITick
     {
         public Sprite sprite;
         public float padding = 6f;
@@ -23,14 +23,23 @@ namespace HS2StudioTheme
             get { return sprite != null ? sprite.texture : s_WhiteTexture; }
         }
 
+        protected override void OnEnable() { base.OnEnable(); Ticker.Add(this); }
+        protected override void OnDisable() { Ticker.Remove(this); base.OnDisable(); }
+
         protected override void Awake()
         {
             base.Awake();
             raycastTarget = false;
         }
 
-        private void LateUpdate()
+        private static int s_stagger;
+        private int _phase = (s_stagger++) % 3;
+
+        public void Tick()   // was LateUpdate: now called by Ticker
         {
+            // Measuring means a few engine calls per tracked rect: every 3rd frame (panels take turns) is
+            // enough for a panel that grows or shrinks, at most two frames late.
+            if ((Time.frameCount + _phase) % 3 != 0) return;
             var b = Bounds();
             if (b != _lastBounds)
             {

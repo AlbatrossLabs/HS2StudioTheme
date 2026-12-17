@@ -20,7 +20,7 @@ namespace HS2StudioTheme
     {
         public const string GUID = "com.albatrosslabs.hs2.studiotheme";
         public const string PluginName = "Studio Theme";
-        public const string Version = "0.17.3";
+        public const string Version = "1.0.0";
 
         internal static StudioThemePlugin Instance;
         internal static ManualLogSource Log;
@@ -32,10 +32,23 @@ namespace HS2StudioTheme
         internal static ConfigEntry<string> FontName;
         internal static ConfigEntry<Vector2> WorkspaceSize;
         internal static ConfigEntry<string> ToolbarLayout;
+        internal static ConfigEntry<OrbMode> FkOrbs;
+        internal static ConfigEntry<MapHandleMode> MapHandles;
+        internal static ConfigEntry<bool> LightsFollowEye;
         internal static ConfigEntry<bool> FkPresetOnStart, FkPresetNow, CharacterMenu, ThemePlugins, FreezeOnPose, ToolbarGrid, LogPerformance;
 
         private Studio.RootButtonCtrl _root;
         private readonly MainMenuTheme _theme = new MainMenuTheme();
+
+        private Harmony _harmony;
+
+        /// <summary>After every plugin has loaded: Graphics loads after this one, so it's hooked here.</summary>
+        private void Start()
+        {
+            if (_harmony == null) return;
+            try { CameraClip.PatchGraphics(_harmony); }
+            catch (System.Exception e) { Log.LogWarning("Couldn't keep the culling distance over Graphics' Near Clip: " + e.Message); }
+        }
 
         private void Awake()
         {
@@ -77,6 +90,12 @@ namespace HS2StudioTheme
 
             FreezeOnPose = Config.Bind("Studio", "Freeze the animation when a pose is loaded", true,
                 "A pose puts the character on its saved animation at the saved moment, and the animation would play on from there (moving whatever the pose doesn't hold with FK / IK). On: the animation is paused at that moment (speed 0). Works for Studio's Pose list, Studio Browser and Pose Tools.");
+            FkOrbs = Config.Bind("Studio", "FK and IK orbs", OrbMode.All,
+                "Which objects show their FK / IK orbs. Every object (Studio): all of them. Selected objects only: just what's selected in the workspace (select a character or item to pose it). No item orbs: characters as Studio has them, items' FK orbs and centre spheres hidden. Selected objects only also hides the centre spheres of items that aren't selected. Only the orbs are hidden: poses and the scene are unchanged.");
+            MapHandles = Config.Bind("Studio", "Map object handles", MapHandleMode.Shown,
+                "The white dots ObjectMap puts on every piece of the map (floor tiles, furniture, lamps), which make the map's parts selectable. Shown: as ObjectMap has them. Selected only: a piece's dot shows while it's selected (pick it in the workspace). Hidden: none. Needs ObjectMap; nothing else changes.");
+            LightsFollowEye = Config.Bind("Studio", "Hidden lights are off", true,
+                "Hiding a light in the workspace (its eye switch) turns it off; showing it turns it back on. Studio's switch does nothing for lights. The light's own Enable setting is kept as it is.");
             ThemePlugins = Config.Bind("Look", "Theme other plugin panels", true,
                 "Give controls other plugins add to Studio's panels later (FK & IK, extra Joint rows...) the same look. Takes effect on the next start or theme toggle.");
 
@@ -94,6 +113,11 @@ namespace HS2StudioTheme
             if (LogPerformance.Value) Perf.Set(true);
             try { KkapiMenu.Patch(harmony); }
             catch (System.Exception e) { Log.LogDebug("KKAPI's workspace menu not merged: " + e.Message); }
+            _harmony = harmony;
+            try { LightEye.Patch(harmony); }
+            catch (System.Exception e) { Log.LogWarning("Hidden lights won't turn off: " + e.Message); }
+            try { MoarCamzSlotHooks.Patch(harmony); }
+            catch (System.Exception e) { Log.LogWarning("Couldn't hook MoarCamz's camera views: " + e.Message); }
 
             // Cameras' clip distances are saved in the scene through KKAPI (when it's there).
             try { RegisterSceneData(); }
@@ -129,6 +153,7 @@ namespace HS2StudioTheme
         }
 
         private float _nextHealthCheck;
+        private bool _orbsReported;
         private int _heals;
 
         /// <summary>
@@ -138,6 +163,8 @@ namespace HS2StudioTheme
         /// </summary>
         private void Update()
         {
+            try { GuideOrbs.Update(); }
+            catch (System.Exception e) { if (!_orbsReported) { _orbsReported = true; Log.LogWarning("FK / IK orbs: " + e); } }
             if (_root == null || !Enabled.Value || Time.unscaledTime < _nextHealthCheck) return;
             _nextHealthCheck = Time.unscaledTime + 2f;
             if (!Sprites.AnyDestroyed()) return;
@@ -148,22 +175,42 @@ namespace HS2StudioTheme
             Reapply();
         }
 
+        /// <summary>
+        /// Off and on again (a layout setting changed, or the pictures were repaired). The theme's parts are
+        /// destroyed at the end of the frame, so putting it back in the same frame found them still there and
+        /// skipped those controls, which then came back plain: it goes back on a frame later.
+        /// </summary>
         private void Reapply()
         {
             _theme.Remove();
-            if (Enabled.Value && _root != null)
+            if (_reapplying != null) StopCoroutine(_reapplying);
+            _reapplying = StartCoroutine(ApplyNextFrame());
+        }
+
+        private Coroutine _reapplying;
+
+        private System.Collections.IEnumerator ApplyNextFrame()
+        {
+            yield return null;
+            _reapplying = null;
+            if (!Enabled.Value || _root == null) yield break;
+            try { _theme.Apply(_root); }
+            catch (System.Exception e)
             {
-                try { _theme.Apply(_root); }
-                catch (System.Exception e)
-                {
-                    Log.LogError("Couldn't apply the theme, putting the original look back: " + e);
-                    _theme.Remove();
-                }
+                Log.LogError("Couldn't apply the theme, putting the original look back: " + e);
+                _theme.Remove();
             }
         }
 
+        private bool _quitting;
+
+        private void OnApplicationQuit() { _quitting = true; }
+
         private void OnDestroy()
         {
+            // Quitting: Studio's objects are already being destroyed, so putting the old look back only fills
+            // the log with ~300 "Restore step failed" lines. Nothing needs restoring on the way out.
+            if (_quitting) return;
             _theme.Remove();
         }
     }

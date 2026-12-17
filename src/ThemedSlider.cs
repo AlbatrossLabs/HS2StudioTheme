@@ -8,7 +8,7 @@ namespace HS2StudioTheme
     /// handle and track objects all stay (and still take the clicks); the track sprite is swapped, the
     /// handle image goes transparent, and the fill and knob are drawn by two added children.
     /// </summary>
-    internal class ThemedSlider : MonoBehaviour
+    internal class ThemedSlider : MonoBehaviour, ITick
     {
         private const float KnobSize = 14f;
 
@@ -40,6 +40,9 @@ namespace HS2StudioTheme
             if (!themed.Init(slider)) { Destroy(themed); return null; }
             return themed;
         }
+
+        private void OnEnable() { Ticker.Add(this); }
+        private void OnDisable() { Ticker.Remove(this); }
 
         private void Awake()
         {
@@ -121,9 +124,18 @@ namespace HS2StudioTheme
             _knob.color = on ? Color.white : Palette.White(0.6f);
         }
 
-        private void LateUpdate()
+        private static int s_stagger;
+        private readonly int _phase = (s_stagger++) & 15;
+        private float _lastValue = float.NaN;
+
+        public void Tick()   // was LateUpdate: now called by Ticker
         {
             if (_removed || !_live || _slider == null) return;
+            // The fill follows the handle: worked out (several engine calls) only when the value moved, or every
+            // 16th frame for a resize (sliders take turns).
+            float v = _slider.value;
+            if (v == _lastValue && ((Time.frameCount + _phase) & 15) != 0) return;
+            _lastValue = v;
             bool horizontal = _slider.direction == Slider.Direction.LeftToRight;
             if (_fill.gameObject.activeSelf != horizontal) _fill.gameObject.SetActive(horizontal);
             if (!horizontal) return;

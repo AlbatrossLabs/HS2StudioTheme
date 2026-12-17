@@ -144,6 +144,7 @@ namespace HS2StudioTheme
         private readonly HashSet<GameObject> _hiddenSlots = new HashSet<GameObject>();
         private readonly List<KeyValuePair<int, ThemedButton>> _slots = new List<KeyValuePair<int, ThemedButton>>();
         private float _scrollRight0 = float.NaN;
+        private float _scrollSens0 = -1f;
         private bool _moarCamzFailed;
         private readonly HashSet<RectTransform> _fitted = new HashSet<RectTransform>();
 
@@ -526,8 +527,32 @@ namespace HS2StudioTheme
                     var max0 = srt.offsetMax;
                     _undo.Add(() => { if (srt != null) srt.offsetMax = max0; });
                 }
-                float right = Mathf.Min(_scrollRight0, SlotsRight(srt.offsetMin.x) + 2f);
+                // Measured as if not scrolled: dragging or wheeling the numbers moves the slots, and the bar
+                // shrank and grew with them. Past ten slots it stays at MoarCamz's width and the numbers scroll.
+                float shift = 0f;
+                if (scroll.content != null && scroll.content.parent != null && _rt.lossyScale.x != 0f)
+                    shift = scroll.content.anchoredPosition.x * scroll.content.parent.lossyScale.x / _rt.lossyScale.x;
+                float right = Mathf.Min(_scrollRight0, SlotsRight(srt.offsetMin.x) - shift + 2f);
                 if (Mathf.Abs(srt.offsetMax.x - right) > 0.1f) srt.offsetMax = new Vector2(right, srt.offsetMax.y);
+                // The wheel (or a drag) only scrolls the numbers when there are more than fit; otherwise it slid
+                // them around for nothing.
+                if (_scrollSens0 < 0f)
+                {
+                    _scrollSens0 = scroll.scrollSensitivity;
+                    bool h0 = scroll.horizontal;
+                    float s0 = _scrollSens0;
+                    _undo.Add(() => { if (scroll != null) { scroll.scrollSensitivity = s0; scroll.horizontal = h0; } });
+                }
+                var view = scroll.viewport != null ? scroll.viewport : srt;
+                bool overflow = scroll.content != null && scroll.content.rect.width > view.rect.width + 1f;
+                if (scroll.horizontal != overflow) scroll.horizontal = overflow;
+                float sens = overflow ? _scrollSens0 : 0f;
+                if (scroll.scrollSensitivity != sens) scroll.scrollSensitivity = sens;
+                if (!overflow && scroll.content != null && Mathf.Abs(scroll.content.anchoredPosition.x) > 0.01f)
+                {
+                    scroll.velocity = Vector2.zero;
+                    scroll.content.anchoredPosition = new Vector2(0f, scroll.content.anchoredPosition.y);
+                }
                 _items.Add(scroll.viewport != null ? scroll.viewport : srt);
             }
             else

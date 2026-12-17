@@ -31,6 +31,8 @@ namespace HS2StudioTheme
                     && image.GetComponent<Button>() == null)
                     panelImages.Add(new KeyValuePair<Image, Sprite>(image, image.sprite));
 
+            StyleKnownPluginPanels(root, undo);
+
             // Panels: scrolling lists and plain backgrounds.
             foreach (var scroll in root.GetComponentsInChildren<ScrollRect>(true))
             {
@@ -97,19 +99,25 @@ namespace HS2StudioTheme
                 if (label != null)
                 {
                     undo.Add(label.Remove);
-                    if (!header && !title && ShouldLeftAlign(tmp.rectTransform, (int)Labels.AnchorOf(tmp) % 3)) label.AlignLeft();
+                    bool alignedLeft = false;
+                    if (!header && !title && ShouldLeftAlign(tmp.rectTransform, (int)Labels.AnchorOf(tmp) % 3)) { label.AlignLeft(); alignedLeft = true; }
+                    // Every label at a panel's left edge starts the same distance in (Studio's ranged from 0 to
+                    // 16: FK's and IK's didn't line up, Config's touched the edge). Indented ones (further in) stay.
+                    var anchor = Labels.AnchorOf(tmp);
+                    bool left = alignedLeft || anchor == TextAnchor.MiddleLeft || anchor == TextAnchor.UpperLeft || anchor == TextAnchor.LowerLeft;
                     float gap = EdgeGap(tmp.rectTransform);
-                    if (gap < 8f && Labels.AnchorOf(tmp) == TextAnchor.MiddleLeft || gap < 8f && Labels.AnchorOf(tmp) == TextAnchor.UpperLeft)
-                        label.Inset(10f - gap);
+                    if (!header && !title && left && gap < LabelEdgeRange) label.ShiftLeft(LabelInset - gap);
                 }
             }
+            AlignToggleLabels(root);
+
             foreach (var text in root.GetComponentsInChildren<Text>(true))
             {
                 if (text.name.StartsWith(ThemedButton.OwnPrefix)) continue;
                 if (InParent<ThemedButton>(text) != null || InTemplate(text)) continue;
                 if (InParent<InputField>(text) != null) continue;   // done by StyleInput
                 StyleLegacyText(text, Palette.White(Palette.TextAlpha), undo);
-                if (InParent<Dropdown>(text) == null && InParent<Toggle>(text) == null) FitLegacySize(text, false, undo);
+                if (InParent<Dropdown>(text) == null) FitLegacySize(text, false, undo);   // toggles too ("Shadows" was oversized)
                 if (text.raycastTarget && InParent<Selectable>(text) == null)
                 {
                     // A plain label: clicks go through to the buttons it may overlap.
@@ -294,7 +302,7 @@ namespace HS2StudioTheme
             var t = image.transform;
             if (!IsHeader(t) || image.GetComponent<ThemedPanel>() != null || InTemplate(image)) return;
             Headers.Add(t);
-            Swap(image, Sprites.Row, Image.Type.Sliced, Palette.White(Palette.HeaderAlpha), undo);
+            Swap(image, Sprites.Header, Image.Type.Sliced, Palette.White(Palette.HeaderAlpha), undo);
 
             var button = t.GetComponentInChildren<Button>(true);
             if (button == null) return;
@@ -303,7 +311,7 @@ namespace HS2StudioTheme
             // The section a header folds is the object right after it.
             int i = t.GetSiblingIndex();
             var section = i + 1 < t.parent.childCount ? t.parent.GetChild(i + 1).gameObject : null;
-            var chevron = DisclosureChevron.Attach(button, section);
+            var chevron = DisclosureChevron.Attach(button, section, true);
             if (chevron != null) undo.Add(chevron.Remove);
         }
 
@@ -335,6 +343,38 @@ namespace HS2StudioTheme
             }
         }
 
+        /// <summary>
+        /// Rows of a label and a check box (Anim › Joint Adjustment): each label's middle on its box's middle,
+        /// and the label reaching to just before the box. Pairs are found by row: the label on the box's left
+        /// whose height takes in the box's middle, in the same row object or the box's own toggle.
+        /// </summary>
+        private static void AlignToggleLabels(Transform root)
+        {
+            var corners = new Vector3[4];
+            foreach (var toggle in root.GetComponentsInChildren<Toggle>(true))
+            {
+                var box = toggle.targetGraphic as Image;
+                if (box == null || !Sprites.IsOurs(box.sprite)) continue;   // only the check boxes the theme drew
+                var boxRt = box.rectTransform;
+                boxRt.GetWorldCorners(corners);
+                float mid = (corners[0].y + corners[1].y) / 2f, left = corners[0].x;
+
+                ThemedLabel best = null;
+                float bestGap = float.MaxValue;
+                var scope = toggle.transform.parent != null ? toggle.transform.parent : toggle.transform;
+                foreach (var label in scope.GetComponentsInChildren<ThemedLabel>(true))
+                {
+                    var lrt = (RectTransform)label.transform;
+                    lrt.GetWorldCorners(corners);
+                    if (corners[0].y > mid || corners[1].y < mid) continue;   // not on this row
+                    if (corners[0].x >= left) continue;                        // not to the box's left
+                    float gap = left - corners[2].x;
+                    if (gap < bestGap) { bestGap = gap; best = label; }
+                }
+                if (best != null) best.AlignToBox(boxRt);
+            }
+        }
+
         private static void StyleInput(InputField input, Undo undo)
         {
             var image = input.image != null ? input.image : input.GetComponent<Image>();
@@ -342,9 +382,13 @@ namespace HS2StudioTheme
             if (image != null) Swap(image, Sprites.Field, Image.Type.Sliced, Color.white, undo);
 
             if (input.textComponent != null)
+            {
                 StyleLegacyText(input.textComponent, Palette.White(0.95f), undo);
+                FitLegacyField(input.textComponent, undo);
+            }
             var placeholder = input.placeholder as Text;
-            if (placeholder != null) StyleLegacyText(placeholder, Palette.White(0.35f), undo);
+            if (placeholder != null) { StyleLegacyText(placeholder, Palette.White(0.35f), undo); FitLegacyField(placeholder, undo); }
+            NeutralTint(input, undo);
 
             var sel = input.selectionColor;
             var caret = input.caretColor;
@@ -406,6 +450,56 @@ namespace HS2StudioTheme
             });
         }
 
+        /// <summary>
+        /// A legacy field's text (Screen Effect's numbers): centred in the box at the system size, like the
+        /// TextMeshPro fields. Studio's sat at the bottom of the box a size larger than everything else.
+        /// </summary>
+        private static void FitLegacyField(Text text, Undo undo)
+        {
+            var rt = text.rectTransform;
+            var field = rt.parent as RectTransform;
+            float h = field != null ? field.rect.height : rt.rect.height;
+            if (h <= 1f) return;
+            var size = text.fontSize; var max = text.resizeTextMaxSize; var min = text.resizeTextMinSize; var align = text.alignment;
+            var aMin = rt.anchorMin; var aMax = rt.anchorMax; var oMin = rt.offsetMin; var oMax = rt.offsetMax;
+            int cap = Mathf.Clamp(Mathf.RoundToInt(h * 0.6f), 10, 15);
+            if (text.resizeTextForBestFit) { text.resizeTextMaxSize = Mathf.Min(max, cap); text.resizeTextMinSize = Mathf.Min(min, text.resizeTextMaxSize); }
+            else if (size > cap) text.fontSize = cap;
+            text.alignment = (TextAnchor)(3 + (int)align % 3);   // middle row, same left / centre / right
+            if (field != null && rt.parent == field)
+            {
+                // The text box fills the field (bar a small side margin), so "middle" is the field's middle.
+                rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+                rt.offsetMin = new Vector2(Mathf.Max(4f, oMin.x), 0f);
+                rt.offsetMax = new Vector2(Mathf.Min(-4f, oMax.x), 0f);
+            }
+            undo.Add(() =>
+            {
+                if (text == null) return;
+                text.fontSize = size; text.resizeTextMaxSize = max; text.resizeTextMinSize = min; text.alignment = align;
+                rt.anchorMin = aMin; rt.anchorMax = aMax; rt.offsetMin = oMin; rt.offsetMax = oMax;
+            });
+        }
+
+        /// <summary>
+        /// Fields and dropdowns all wear the theme's field picture; Studio's own colour tint (dark for some
+        /// fields, light for dropdowns) made them look like different controls. A neutral tint, a touch
+        /// brighter on hover, dimmer when off.
+        /// </summary>
+        private static void NeutralTint(Selectable s, Undo undo)
+        {
+            if (s == null || s.transition != Selectable.Transition.ColorTint) return;
+            var old = s.colors;
+            var c = old;
+            c.normalColor = Color.white;
+            c.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
+            c.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
+            c.disabledColor = new Color(1f, 1f, 1f, 0.45f);
+            c.colorMultiplier = 1f;
+            s.colors = c;
+            undo.Add(() => { if (s != null) s.colors = old; });
+        }
+
         /// <summary>A legacy one-line label: system size (Studio's were up to 18 next to 13 elsewhere), centred vertically.</summary>
         private static void FitLegacySize(Text text, bool middle, Undo undo)
         {
@@ -423,6 +517,35 @@ namespace HS2StudioTheme
         /// A centred label at the left of a panel row (Config's "BGM", "Backg. Color"): left-aligned like
         /// every other row label. Labels inside toggles, buttons and titles that span the panel stay centred.
         /// </summary>
+        /// <summary>
+        /// Studio's FK page has the same rows as IK's, but its labels are centred on their 20-unit rows and
+        /// begin with a space, so they sat about 4 units lower and 4 further right than IK's. They're made
+        /// like IK's: top of the row, no leading space.
+        /// </summary>
+        internal static void MatchIkLabels(Transform fk, Undo undo)
+        {
+            if (fk == null) return;
+            for (int i = 0; i < fk.childCount; i++)
+            {
+                var t = fk.GetChild(i);
+                if (!t.name.StartsWith("Text ")) continue;
+                var text = t.GetComponent<Text>();
+                if (text == null) continue;
+                if (text.alignment == TextAnchor.MiddleLeft)
+                {
+                    text.alignment = TextAnchor.UpperLeft;
+                    undo.Add(() => { if (text != null && text.alignment == TextAnchor.UpperLeft) text.alignment = TextAnchor.MiddleLeft; });
+                }
+                var s = text.text;
+                if (!string.IsNullOrEmpty(s) && char.IsWhiteSpace(s[0]))
+                {
+                    var trimmed = s.TrimStart();
+                    text.text = trimmed;
+                    undo.Add(() => { if (text != null && text.text == trimmed) text.text = s; });
+                }
+            }
+        }
+
         private static bool ShouldLeftAlign(RectTransform rt, int column)
         {
             if (column != 1) return false;
@@ -446,6 +569,7 @@ namespace HS2StudioTheme
             var image = dropdown.image != null ? dropdown.image : dropdown.GetComponent<Image>();
             if (image != null && Sprites.IsOurs(image.sprite)) return;
             if (image != null) Swap(image, Sprites.Field, Image.Type.Sliced, Color.white, undo);
+            NeutralTint(dropdown, undo);
             if (dropdown.captionText != null)
             {
                 StyleLegacyText(dropdown.captionText, Palette.White(0.95f), undo);
@@ -610,7 +734,15 @@ namespace HS2StudioTheme
             if (button.image != null && button.image.sprite != null && button.image.sprite.name == "sp_sn_25_00_01") return true;
             if (button.name.Contains("Color")) return true;
             var parent = button.transform.parent;
-            return parent != null && parent.name.Contains("Color") && button.name == "Button";
+            if (parent != null && parent.name.Contains("Color") && button.name == "Button") return true;
+            // A plain colour block (Screen Effect's AO colour): no text, no picture or Unity's default one,
+            // no children, at least twice as wide as tall.
+            var image = button.image;
+            if (image == null || button.transform.childCount > 0) return false;
+            var name = image.sprite != null ? image.sprite.name : "";
+            if (name != "" && name != "UISprite" && name != "Background") return false;
+            var r = ((RectTransform)button.transform).rect;
+            return r.height > 1f && r.width >= r.height * 2f;
         }
 
         /// <summary>
@@ -638,6 +770,9 @@ namespace HS2StudioTheme
         }
 
         /// <summary>Move a left-aligned legacy label that touches the panel edge 10 units in (its right edge stays).</summary>
+        /// <summary>Where a label at a panel's left edge starts, and how far in still counts as "at the edge".</summary>
+        private const float LabelInset = 12f, LabelEdgeRange = 24f;
+
         private static void InsetFromEdge(Text text, Undo undo)
         {
             var a = text.alignment;
@@ -645,13 +780,40 @@ namespace HS2StudioTheme
             var rt = text.rectTransform;
             if (rt.anchorMin != rt.anchorMax) return;   // only free-standing labels, not stretched ones
             float gap = EdgeGap(rt);
-            if (gap >= 8f) return;
-            float shift = 10f - gap;
+            if (gap >= LabelEdgeRange) return;
+            float shift = LabelInset - gap;
+            if (Mathf.Abs(shift) < 0.5f) return;
             var pos = rt.anchoredPosition;
             var size = rt.sizeDelta;
             rt.anchoredPosition = new Vector2(pos.x + shift * (1f - rt.pivot.x), pos.y);
             rt.sizeDelta = new Vector2(Mathf.Max(20f, size.x - shift), size.y);
             undo.Add(() => { if (rt != null) { rt.anchoredPosition = pos; rt.sizeDelta = size; } });
+        }
+
+        /// <summary>
+        /// Other plugins' panels with their own painted background: HS2_EyeLookAdjuster's "Gaze Control" box
+        /// (Gaze › Details) is a grey picture with the title painted in. Glass, and the title as text.
+        /// </summary>
+        private static void StyleKnownPluginPanels(Transform root, Undo undo)
+        {
+            foreach (var image in root.GetComponentsInChildren<Image>(true))
+            {
+                if (image.name != "Gaze Detail Details Panel" || Sprites.IsOurs(image.sprite)) continue;
+                Swap(image, Sprites.Panel, Image.Type.Sliced, Color.white, undo);
+                var go = new GameObject(ThemedButton.OwnPrefix + "Caption", typeof(RectTransform));
+                go.layer = image.gameObject.layer;
+                go.transform.SetParent(image.transform, false);
+                go.AddComponent<LayoutElement>().ignoreLayout = true;
+                var crt = (RectTransform)go.transform;
+                crt.anchorMin = new Vector2(0f, 1f); crt.anchorMax = new Vector2(1f, 1f);
+                crt.pivot = new Vector2(0.5f, 1f);
+                crt.offsetMin = new Vector2(8f, -26f); crt.offsetMax = new Vector2(-8f, -4f);
+                var text = Labels.Configure(go.AddComponent<Text>(), Fonts.Semibold, TextAnchor.MiddleCenter, 12, 8);
+                text.text = "Gaze Control";
+                text.color = Palette.White(0.85f);
+                text.raycastTarget = false;
+                undo.Add(() => { if (go != null) Object.DestroyImmediate(go); });
+            }
         }
 
         /// <summary>Write out the text Studio painted into a panel picture, at the same place.</summary>

@@ -155,6 +155,28 @@ namespace HS2StudioTheme
             }
         }
 
+        private bool _topMoved;
+        private Vector2 _origPos;
+
+        /// <summary>
+        /// A list a list opens (Anim › Kinematics): its top on the same line as <paramref name="reference"/>'s
+        /// top, the columns side by side. Studio placed it a few units lower.
+        /// </summary>
+        public void AlignTopTo(RectTransform reference)
+        {
+            if (reference == null) return;
+            var rt = (RectTransform)transform;
+            var c = new Vector3[4];
+            reference.GetWorldCorners(c);
+            float refTop = c[1].y;
+            rt.GetWorldCorners(c);
+            float dy = refTop - c[1].y;
+            float scale = Mathf.Abs(rt.lossyScale.y);
+            if (scale <= 0f || Mathf.Abs(dy) < 0.5f * scale || Mathf.Abs(dy) > 40f * scale) return;
+            if (!_topMoved) { _origPos = rt.anchoredPosition; _topMoved = true; }
+            rt.position += new Vector3(0f, dy, 0f);
+        }
+
         private const float Margin = 10f;
         private RectTransform _viewport;
         private Vector2 _origViewMin, _origViewMax, _origBarPos;
@@ -228,6 +250,7 @@ namespace HS2StudioTheme
             foreach (var row in _rows) if (row != null) row.Remove();
             _rows.Clear();
 
+            if (_topMoved) ((RectTransform)transform).anchoredPosition = _origPos;
             if (_fitTo != null)
             {
                 ((RectTransform)transform).sizeDelta = _origSize;

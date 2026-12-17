@@ -24,6 +24,14 @@ namespace HS2StudioTheme
         /// <summary>Plain white rounded row, tinted by the Image colour.</summary>
         public static Sprite Row { get { return Get("row", () => Rounded(Palette.RowRadius, Color.white, Color.clear)); } }
 
+        /// <summary>
+        /// A section header band (Screen Effect, Settings, Current State): the row shape with a clear strip of 2
+        /// units over and under it, built into the picture, so the band draws a little slimmer than the space
+        /// Studio gives it and the next row gets room, without moving anything. Even strips keep the band's
+        /// middle on the header's middle, where its text and fold chevron sit.
+        /// </summary>
+        public static Sprite Header { get { return Get("header2", () => Rounded(Palette.RowRadius, Color.white, Color.clear, 2, 2)); } }
+
         /// <summary>Plain white rounded tile for the main menu buttons.</summary>
         public static Sprite Tile { get { return Get("tile", () => Rounded(Palette.TileRadius, Color.white, Color.clear)); } }
 
@@ -175,12 +183,17 @@ namespace HS2StudioTheme
         public static bool IsOurs(Sprite s) { return s != null && s.name.StartsWith(OwnName); }
 
         /// <summary>A rounded rectangle, 9-sliced so the corner keeps <paramref name="radius"/> UI units.</summary>
-        private static Sprite Rounded(float radius, Color fill, Color border)
+        private static Sprite Rounded(float radius, Color fill, Color border) { return Rounded(radius, fill, border, 0, 0); }
+
+        /// <param name="topUnits">Clear rows above the shape, in UI units (kept at that size when sliced).</param>
+        /// <param name="bottomUnits">Clear rows under the shape.</param>
+        private static Sprite Rounded(float radius, Color fill, Color border, int topUnits, int bottomUnits)
         {
             int r = Mathf.CeilToInt(radius * PxPerUnit);
             int size = r * 2 + 4;
-            var tex = NewTexture(size, size);
-            var px = new Color[size * size];
+            int top = topUnits * PxPerUnit, bottom = bottomUnits * PxPerUnit;
+            var tex = NewTexture(size, size + top + bottom);
+            var px = new Color[size * (size + top + bottom)];
             float half = size / 2f;
             float borderWidth = 1f * PxPerUnit;   // one UI unit
 
@@ -198,13 +211,13 @@ namespace HS2StudioTheme
 
                     var c = Over(border, fill, edge);
                     c.a *= shape;
-                    px[y * size + x] = c;
+                    px[(y + bottom) * size + x] = c;   // rows run bottom-up; the clear strips stay clear
                 }
 
             tex.SetPixels(px);
             tex.Apply(false, true);
             int b = r + 1;
-            return MakeSprite(tex, new Vector4(b, b, b, b), 100f * PxPerUnit);
+            return MakeSprite(tex, new Vector4(b, b + bottom, b, b + top), 100f * PxPerUnit);
         }
 
         /// <summary>A 4-unit-wide pill centred in a 20-unit-wide texture. Left and right borders take

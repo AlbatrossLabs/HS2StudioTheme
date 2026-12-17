@@ -10,7 +10,7 @@ namespace HS2StudioTheme
     /// so code that positions the label positions the frame (see <see cref="Labels.Frame"/>).
     /// State is serialised so copies of a themed button or label keep working.
     /// </summary>
-    internal class Marquee : MonoBehaviour
+    internal class Marquee : MonoBehaviour, ITick
     {
         private const float Speed = 32f, BackSpeed = 90f, PauseStart = 0.9f, PauseEnd = 1.1f;
         private const string Ellipsis = "…";
@@ -73,7 +73,7 @@ namespace HS2StudioTheme
             _stagger = GetInstanceID() & 7;
         }
 
-        private void OnEnable() { _dirty = true; }
+        private void OnEnable() { _dirty = true; Ticker.Add(this); }
 
         // The frame changed size (panel resized, layout): measure again on the next frame.
         private void OnRectTransformDimensionsChange() { _dirty = true; }
@@ -85,20 +85,36 @@ namespace HS2StudioTheme
 
         public string FullText { get { return _full ?? (_text != null ? _text.text : null); } }
 
+        /// <summary>
+        /// The whole text is <paramref name="full"/>: if the label lost it (someone wrote the shortened form
+        /// back as its text), show it again and measure. Cheap when nothing changed.
+        /// </summary>
+        public void EnsureFull(string full)
+        {
+            if (full == null || _text == null || ReferenceEquals(full, _full) || full == _full) return;
+            if (_full == null && _text.text == full) return;   // not measured yet
+            if (_scrolling) { _scrolling = false; }
+            _text.text = full;   // next check: changed, so it's taken as the whole text and measured
+            _dirty = true;
+        }
+
         private void OnDisable()
         {
+            Ticker.Remove(this);
             if (_scrolling) StopScroll();
         }
 
-        private void LateUpdate()
+        public void Tick()   // was LateUpdate: now called by Ticker
         {
-            if (_text == null) return;
-            if (_frame == null) _frame = (RectTransform)transform;
-
-            // There are a hundred of these on screen: the text / font / size check runs every 8th frame
-            // (staggered), or at once after the frame changed size.
-            if (_dirty || ((Time.frameCount + _stagger) & 7) == 0)
+            // There are a hundred of these on screen (more with System open): the text / font / size check runs
+            // every 8th frame (staggered), or at once after the frame changed size; hover only while the pointer
+            // is over the list. Everything else returns here, before touching Unity at all.
+            bool check = _dirty || ((Time.frameCount + _stagger) & 7) == 0;
+            if (!check && !_over) return;
+            if (check)
             {
+                if (_text == null) return;
+                if (_frame == null) _frame = (RectTransform)transform;
                 _dirty = false;
                 float frameW = _frame.rect.width;
                 var now = _text.text;
@@ -113,7 +129,7 @@ namespace HS2StudioTheme
                     _size = _text.fontSize;
                 }
             }
-            if (!_over) return;
+            if (!_over || _text == null) return;
 
             // Hover only changes when the pointer moves.
             var mouse = Input.mousePosition;
@@ -172,7 +188,7 @@ namespace HS2StudioTheme
             while (lo < hi)
             {
                 int mid = (lo + hi + 1) / 2;
-                if (Width(_full.Substring(0, mid).TrimEnd() + Ellipsis) <= _frameW) lo = mid; else hi = mid - 1;
+                if (Width(_full.Substring(0, mid).TrimEnd() + Ellipsis) <= _frameW - 2f) lo = mid; else hi = mid - 1;
             }
             Show(_full.Substring(0, lo).TrimEnd() + Ellipsis);
         }

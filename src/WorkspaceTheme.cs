@@ -470,7 +470,7 @@ namespace HS2StudioTheme
     /// the name, and the open/close and visibility pictures become a chevron and an eye. Studio's
     /// selection colours are intercepted and shown in the accent instead.
     /// </summary>
-    internal class WorkspaceRow : MonoBehaviour, IColorHook, IPointerEnterHandler, IPointerExitHandler, IRightClick
+    internal class WorkspaceRow : MonoBehaviour, IColorHook, IPointerEnterHandler, IPointerExitHandler, IRightClick, ITick
     {
         private const float IconRoom = 16f;
         private static readonly Color SelectedSingle = new Color(91f / 255f, 164f / 255f, 82f / 255f);
@@ -677,74 +677,91 @@ namespace HS2StudioTheme
         public void OnPointerEnter(PointerEventData e) { _hover = true; Refresh(); }
         public void OnPointerExit(PointerEventData e) { _hover = false; Refresh(); }
 
-        private void OnDisable() { if (_hover) { _hover = false; Refresh(); } }
+        private void OnEnable() { Ticker.Add(this); }
+        private void OnDisable() { Ticker.Remove(this); if (_hover) { _hover = false; Refresh(); } }
 
         private Vector4 _geomKey = new Vector4(-1f, 0f, 0f, 0f);
 
-        private void LateUpdate()
+        private static int s_stagger;
+        private int _phase = (s_stagger++) & 3;
+        private int _stateKey = -1;
+
+        public void Tick()   // was LateUpdate: now called by Ticker
         {
             if (_removed || _node == null) return;
             if (!_typeKnown) { UpdateType(); if (_typeKnown) Refresh(); }
 
             // Room for the type icon: Studio places the select button; the theme moves it right.
-            float x = _rt.anchoredPosition.x;
-            if (!_shifted || Mathf.Abs(x - (_gameX + IconRoom)) > 0.01f)
+            // Every frame (one read): Studio re-places rows when the tree opens or closes.
+            var ap = _rt.anchoredPosition;
+            bool moved = !_shifted || Mathf.Abs(ap.x - (_gameX + IconRoom)) > 0.01f;
+            if (moved)
             {
-                _gameX = x;
-                _rt.anchoredPosition = new Vector2(x + IconRoom, _rt.anchoredPosition.y);
+                _gameX = ap.x;
+                ap = new Vector2(ap.x + IconRoom, ap.y);
+                _rt.anchoredPosition = ap;
                 _shifted = true;
             }
 
+            // The rest changes rarely, so each row looks every 4th frame (rows take turns), or right away
+            // when it was just re-placed or selected (Refresh clears the state key).
+            if (!moved && _stateKey != -1 && ((Time.frameCount + _phase) & 3) != 0) return;
+
             // Highlight spans the list, whatever the row's indent.
             var viewport = _nodeRt.parent != null ? _nodeRt.parent.parent as RectTransform : null;
-            // Only when the row or the list moved or changed size (this runs for every row, every frame).
-            var key = viewport != null ? new Vector4(viewport.rect.width, _nodeRt.position.x, _rt.anchoredPosition.y, _rt.rect.height) : Vector4.zero;
-            if (viewport != null && key != _geomKey)
+            if (viewport != null)
             {
-                _geomKey = key;
-                viewport.GetWorldCorners(_corners);
-                float left = _nodeRt.InverseTransformPoint(_corners[0]).x + 3f;
-                float right = _nodeRt.InverseTransformPoint(_corners[2]).x - 3f;
-                var hrt = _highlight.rectTransform;
-                var pos = new Vector2(left, _rt.anchoredPosition.y);
-                var size = new Vector2(Mathf.Max(20f, right - left), _rt.rect.height);
-                if (hrt.anchoredPosition != pos) hrt.anchoredPosition = pos;
-                if (hrt.sizeDelta != size) hrt.sizeDelta = size;
+                var key = new Vector4(viewport.rect.width, _nodeRt.position.x, ap.y, _rt.rect.height);
+                if (key != _geomKey)
+                {
+                    _geomKey = key;
+                    viewport.GetWorldCorners(_corners);
+                    float left = _nodeRt.InverseTransformPoint(_corners[0]).x + 3f;
+                    float right = _nodeRt.InverseTransformPoint(_corners[2]).x - 3f;
+                    var hrt = _highlight.rectTransform;
+                    var pos = new Vector2(left, ap.y);
+                    var size = new Vector2(Mathf.Max(20f, right - left), key.w);
+                    if (hrt.anchoredPosition != pos) hrt.anchoredPosition = pos;
+                    if (hrt.sizeDelta != size) hrt.sizeDelta = size;
+                }
             }
 
-            // Chevron and eye follow Studio's state (Studio swaps its own pictures; the theme keeps its own).
+            // Chevron, eye and name follow Studio's state: only touched when that state changed
+            // (comparing Unity objects every frame was most of this row's cost).
+            bool open = _node.treeState == Studio.TreeNodeObject.TreeState.Open;
+            bool kids = _node.childCount != 0;
+            bool visible = _node.visible;
+            int state = (open ? 1 : 0) | (kids ? 2 : 0) | (visible ? 4 : 0) | (_selected ? 8 : 0);
+            if (state == _stateKey) return;
+            _stateKey = state;
+
             if (_state != null)
             {
-                bool open = _node.treeState == Studio.TreeNodeObject.TreeState.Open;
                 var want = open ? Pic(ref s_open, "chevron", 0.55f) : Pic(ref s_closed, "chevron_right", 0.55f);
-                if (_state.sprite != want)
+                if (!ReferenceEquals(_state.sprite, want))
                 {
-                    if (_state.sprite != _stateMine) _stateGame = _state.sprite;
+                    if (!ReferenceEquals(_state.sprite, _stateMine)) _stateGame = _state.sprite;
                     _state.sprite = _stateMine = want;
                     _state.preserveAspect = true;
                 }
-                var c = _node.childCount == 0 ? Palette.White(0f) : _selected ? Palette.OnAccent() : Palette.White(0.6f);
-                if (_state.color != c) _state.color = c;
+                _state.color = !kids ? Palette.White(0f) : _selected ? Palette.OnAccent() : Palette.White(0.6f);
             }
             if (_eye != null)
             {
-                var want = _node.visible ? Pic(ref s_eye, "eye", 0.6f) : Pic(ref s_eyeOff, "eye_off", 0.6f);
-                if (_eye.sprite != want)
+                var want = visible ? Pic(ref s_eye, "eye", 0.6f) : Pic(ref s_eyeOff, "eye_off", 0.6f);
+                if (!ReferenceEquals(_eye.sprite, want))
                 {
-                    if (_eye.sprite != _eyeMine) _eyeGame = _eye.sprite;
+                    if (!ReferenceEquals(_eye.sprite, _eyeMine)) _eyeGame = _eye.sprite;
                     _eye.sprite = _eyeMine = want;
                     _eye.preserveAspect = true;
                 }
-                var c = _selected ? Palette.OnAccent() : Palette.White(_node.visible ? 0.55f : 0.35f);
-                if (_eye.color != c) _eye.color = c;
+                _eye.color = _selected ? Palette.OnAccent() : Palette.White(visible ? 0.55f : 0.35f);
             }
-
             if (_text != null)
             {
-                var want = TextColor();
-                if (_text.color != want) _text.color = want;
+                _text.color = TextColor();
                 var font = _selected ? Fonts.Semibold : Fonts.Regular;
-                if (_text.font != font) _text.font = font;
+                if (!ReferenceEquals(_text.font, font)) _text.font = font;
             }
         }
 
@@ -757,6 +774,7 @@ namespace HS2StudioTheme
         private void Refresh()
         {
             if (_removed) return;
+            _stateKey = -1;   // chevron / eye / name colours follow on the next check
             _highlight.color = _selected ? Palette.Accent : _hover ? Palette.White(Palette.HoverAlpha) : Palette.White(0f);
             if (_text != null)
             {

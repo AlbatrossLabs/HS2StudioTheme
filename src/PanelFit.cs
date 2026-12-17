@@ -53,15 +53,21 @@ namespace HS2StudioTheme
 
             PinBottomChildren();
 
-            // Lowest visible content (the panel's own picture and the theme's captions don't count).
+            KeepInside();
+
+            // Lowest visible content (the panel's own picture and the theme's captions don't count, nor
+            // anything beside the panel: Gaze's Details box is a child of the Gaze panel but sits to its right).
             float lowest = 0f;
             bool any = false;
+            var rect = _rt.rect;
             GetComponentsInChildren(false, _graphics);
             foreach (var g in _graphics)
             {
                 if (g.transform == transform || g.name.StartsWith(ThemedButton.OwnPrefix)) continue;
                 if (g.transform.parent != null && g.transform.parent.name.StartsWith(ThemedButton.OwnPrefix)) continue;
                 g.rectTransform.GetWorldCorners(_corners);
+                float gl = _rt.InverseTransformPoint(_corners[0]).x, gr = _rt.InverseTransformPoint(_corners[2]).x;
+                if (gl >= rect.xMax - 1f || gr <= rect.xMin + 1f) continue;   // beside the panel, not in it
                 float y = _rt.InverseTransformPoint(_corners[0]).y;
                 if (!any || y < lowest) { lowest = y; any = true; }
             }
@@ -97,10 +103,47 @@ namespace HS2StudioTheme
             }
         }
 
+        // Wide controls Studio or a plugin ran edge to edge, or past the edge (FK's "Copy from animation" bar,
+        // a plugin's Height Adj slider): kept 8 units inside the glass.
+        private const float Edge = 8f;
+        private class Moved { public RectTransform Rt; public Vector2 Pos, Size, OMin, OMax; }
+        private readonly List<Moved> _moved = new List<Moved>();
+        private readonly HashSet<int> _checked = new HashSet<int>();
+        private readonly List<Selectable> _selectables = new List<Selectable>();
+
+        private void KeepInside()
+        {
+            var rect = _rt.rect;
+            GetComponentsInChildren(false, _selectables);
+            foreach (var sel in _selectables)
+            {
+                if (!(sel is Button) && !(sel is Slider)) continue;
+                var rt = sel.transform as RectTransform;
+                if (rt == null || !_checked.Add(rt.GetInstanceID())) continue;
+                rt.GetWorldCorners(_corners);
+                float l = _rt.InverseTransformPoint(_corners[0]).x, r = _rt.InverseTransformPoint(_corners[2]).x;
+                if (l >= rect.xMax || r <= rect.xMin) continue;                           // beside the panel
+                if (l >= rect.xMin + Edge - 0.5f && r <= rect.xMax - Edge + 0.5f) continue; // already inside
+                if (r - l < rect.width * 0.5f && l >= rect.xMin && r <= rect.xMax) continue; // a small one near the edge: fine
+                float nl = Mathf.Max(l, rect.xMin + Edge), nr = Mathf.Min(r, rect.xMax - Edge);
+                if (nr - nl < 20f) continue;
+                // Panel units to the control's own units.
+                float scale = _rt.lossyScale.x != 0f ? rt.lossyScale.x / _rt.lossyScale.x : 1f;
+                if (Mathf.Approximately(scale, 0f)) continue;
+                float dl = (nl - l) / scale, dr = (nr - r) / scale;
+                var m = new Moved { Rt = rt, Pos = rt.anchoredPosition, Size = rt.sizeDelta, OMin = rt.offsetMin, OMax = rt.offsetMax };
+                rt.offsetMin = new Vector2(rt.offsetMin.x + dl, rt.offsetMin.y);
+                rt.offsetMax = new Vector2(rt.offsetMax.x + dr, rt.offsetMax.y);
+                _moved.Add(m);
+            }
+        }
+
         public void Remove()
         {
             if (_removed) return;
             _removed = true;
+            foreach (var m in _moved)
+                if (m.Rt != null) { m.Rt.offsetMin = m.OMin; m.Rt.offsetMax = m.OMax; }
             foreach (var p in _pinned)
             {
                 if (p.Rt == null) continue;

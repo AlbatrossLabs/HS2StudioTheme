@@ -32,7 +32,7 @@ namespace HS2StudioTheme
     /// <para>The state is serialised so that when another plugin copies a themed button (Instantiate),
     /// the copy knows Studio's original look and adopts itself instead of showing the template's text.</para>
     /// </summary>
-    internal class ThemedButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, IColorHook
+    internal class ThemedButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, IColorHook, ITick
     {
         internal const string OwnPrefix = "Theme ";
 
@@ -103,6 +103,8 @@ namespace HS2StudioTheme
         {
             get
             {
+                // The game's own text is the whole name: never the shortened "…" form on screen.
+                if (_source != null && !_sourceInPlace) return Labels.Plain(TextOf(_source));
                 if (_label != null) return Labels.FullText(_label);
                 if (_sourceInPlace && _source != null) return Labels.Plain(((Text)_source).text);
                 return "";
@@ -149,7 +151,9 @@ namespace HS2StudioTheme
         [NonSerialized] private readonly List<KeyValuePair<Graphic, Color>> _hiddenExtras = new List<KeyValuePair<Graphic, Color>>();
 
         [NonSerialized] private bool _live;
-        [NonSerialized] private string _lastText;
+        [NonSerialized] private string _lastText, _lastPlain;
+        [NonSerialized] private Marquee _marquee;
+        [NonSerialized] private bool _noMarquee;
         [NonSerialized] private bool _hover, _pressed, _selected, _writing, _dirty, _removed, _lastInteractable, _gameYellow;
 
         public bool Removed { get { return _removed; } }
@@ -213,6 +217,9 @@ namespace HS2StudioTheme
             _selected = false;           // a copy isn't selected by whoever owned the template
             _gameColor = Color.white;
             _lastText = null;
+            _lastPlain = null;
+            _marquee = null;
+            _noMarquee = false;
             _lastInteractable = _button.IsInteractable();
             if (_kind == ButtonKind.Slot && _label != null) _label.text = SlotNumber();
             ColorHooks.Registry[_image] = this;
@@ -294,9 +301,11 @@ namespace HS2StudioTheme
             else
             {
                 _source = kind == ButtonKind.Tool || s_iconOnly ? null : FindSourceLabel();
-                if (_source is Text)
+                if (_source is Text && kind != ButtonKind.Row)
                 {
-                    // Legacy text (Studio's list nodes, with their scrolling-name effect): restyle it in place.
+                    // Legacy text on other buttons: restyle it in place. List rows (Studio's list nodes) get the
+                    // theme's own label like every other row, so long names all end in "…" and scroll the same
+                    // way (Studio's own scrolling effect judged the old font and left some names cut off).
                     var legacy = (Text)_source;
                     _sourceInPlace = true;
                     _sourceColor = legacy.color;
@@ -359,10 +368,11 @@ namespace HS2StudioTheme
         public void OnPointerDown(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) { _pressed = true; Refresh(); } }
         public void OnPointerUp(PointerEventData e) { _pressed = false; Refresh(); }
 
-        private void OnEnable() { _dirty = true; }
+        private void OnEnable() { _dirty = true; Ticker.Add(this); }
 
         private void OnDisable()
         {
+            Ticker.Remove(this);
             _hover = false;
             _pressed = false;
             TooltipView.Hide(transform);
@@ -437,18 +447,24 @@ namespace HS2StudioTheme
 
         [System.NonSerialized] private int _stagger = -1;
 
-        private void LateUpdate()
+        public void Tick()   // was LateUpdate: now called by Ticker
         {
             if (_removed || !_live) return;
             // A row scrolled out of its list (the list's mask culls it): checked every 16th frame only.
             if (_stagger < 0) _stagger = GetInstanceID() & 15;
             if (_image != null && _image.canvasRenderer.cull && ((Time.frameCount + _stagger) & 15) != 0) return;
 
-            bool interactable = _button != null && _button.IsInteractable();
-            if (interactable != _lastInteractable)
+            // Checks for things that change rarely (Selectable.IsInteractable walks the parents' canvas groups,
+            // label text, ActiveWhen): every 4th frame, buttons taking turns. Hover and press come as events.
+            bool rare = ((Time.frameCount + _stagger) & 3) == 0;
+            if (rare)
             {
-                _lastInteractable = interactable;
-                _dirty = true;
+                bool interactable = _button != null && _button.IsInteractable();
+                if (interactable != _lastInteractable)
+                {
+                    _lastInteractable = interactable;
+                    _dirty = true;
+                }
             }
 
             // Something swapped the picture (Studio's on/off sprites, MoarCamz's blank slot): keep ours,
@@ -474,14 +490,14 @@ namespace HS2StudioTheme
                 HideExtraText();
             }
 
-            if (ActiveWhen != null)
+            if (rare && ActiveWhen != null)
             {
                 bool active = false;
                 try { active = ActiveWhen(); } catch { }
                 if (active != _activeExtra) { _activeExtra = active; _dirty = true; }
             }
 
-            if (_source != null && !_sourceInPlace)
+            if (rare && _source != null && !_sourceInPlace)
             {
                 MirrorText();
                 if (_source.color.a > 0f)
@@ -640,7 +656,20 @@ namespace HS2StudioTheme
             if (text != _lastText)
             {
                 _lastText = text;
-                if (_label != null) _label.text = Labels.Plain(text);
+                _lastPlain = Labels.Plain(text);
+                if (_label != null) _label.text = _lastPlain;
+            }
+            else if (_label != null && _lastPlain != null)
+            {
+                // Something wrote the shortened "…" text back as the label's own (a translator re-applying
+                // what it saw): the row then never scrolled and showed "…" everywhere. Put the whole name back.
+                if (_marquee == null && !_noMarquee)
+                {
+                    _marquee = Labels.Frame(_label).GetComponent<Marquee>();
+                    _noMarquee = _marquee == null;
+                }
+                if (_marquee != null) _marquee.EnsureFull(_lastPlain);
+                else if (_label.text != _lastPlain) _label.text = _lastPlain;
             }
         }
 

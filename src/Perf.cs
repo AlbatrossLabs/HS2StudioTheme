@@ -34,8 +34,8 @@ namespace HS2StudioTheme
                 int n = 0;
                 foreach (var t in typeof(Perf).Assembly.GetTypes())
                 {
-                    if (!typeof(MonoBehaviour).IsAssignableFrom(t)) continue;
-                    foreach (var name in new[] { "Update", "LateUpdate" })
+                    if (!typeof(MonoBehaviour).IsAssignableFrom(t) || t == typeof(Ticker)) continue;
+                    foreach (var name in new[] { "Update", "LateUpdate", "Tick" })
                     {
                         var m = t.GetMethod(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly, null, Type.EmptyTypes, null);
                         if (m == null) continue;

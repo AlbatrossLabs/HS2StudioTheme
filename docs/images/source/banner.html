@@ -138,6 +138,58 @@
   .social32 .girl { width: 470px; right: 20px; top: 30px; }
   .social32 .ui.panel { left: 64px; top: 452px; transform: scale(.78); transform-origin: left top; }
   .social32 .ui.menuwrap { left: 560px; top: 390px; }
+
+  /* itch cover, 630 x 500 */
+  .cover { width: 630px; height: 500px; }
+  .cover .glow.c { width: 360px; height: 260px; left: -110px; top: -80px; }
+  .cover .glow.b { width: 320px; height: 240px; left: 60px; top: 300px; }
+  .cover .glow.p { width: 380px; height: 460px; right: -60px; top: 30px; }
+  .cover .brand { left: 34px; top: 38px; width: 380px; }
+  .cover .wordmark { gap: 12px; }
+  .cover .studio { font-size: 56px; letter-spacing: -.5px; }
+  .cover .plate { height: 52px; padding: 0 12px; border-radius: 10px; }
+  .cover .theme { font-size: 36px; }
+  .cover .underline { width: 230px; margin-top: 12px; height: 3px; }
+  .cover .tagline { font-size: 17px; max-width: 300px; margin-top: 12px; }
+  .cover .by { left: 34px; bottom: 18px; font-size: 10.5px; letter-spacing: 2px; }
+  .cover .girl { width: 290px; right: -46px; top: 22px; }
+  .cover .ui.menuwrap { left: 46px; top: 222px; transform: scale(.74); transform-origin: left top; }
+
+  /* itch page banner, 1200 x 300 */
+  .itchbanner { width: 1200px; height: 300px; }
+  .itchbanner .glow.c { width: 460px; height: 260px; left: -120px; top: -90px; }
+  .itchbanner .glow.b { width: 420px; height: 240px; left: 560px; top: 90px; }
+  .itchbanner .glow.p { width: 380px; height: 380px; right: 0; top: -20px; }
+  .itchbanner .brand { left: 48px; top: 40px; width: 560px; }
+  .itchbanner .wordmark { gap: 14px; }
+  .itchbanner .studio { font-size: 62px; }
+  .itchbanner .plate { height: 58px; padding: 0 15px; border-radius: 11px; }
+  .itchbanner .theme { font-size: 41px; }
+  .itchbanner .underline { width: 280px; margin-top: 12px; height: 3px; }
+  .itchbanner .tagline { font-size: 18px; margin-top: 12px; }
+  .itchbanner .chips { margin-top: 13px; gap: 6px; }
+  .itchbanner .chip { font-size: 12.5px; padding: 4px 10px; }
+  .itchbanner .by { left: 48px; bottom: 14px; font-size: 10.5px; letter-spacing: 2px; }
+  .itchbanner .girl { width: 236px; right: 0; top: -8px; }
+  .itchbanner .ui.panel { left: 596px; top: 30px; transform: perspective(1400px) rotateY(-12deg) rotateZ(1deg) scale(.8); transform-origin: left top; }
+  .itchbanner .ui.menuwrap { left: 822px; top: 44px; transform: scale(.82); transform-origin: left top; }
+
+  /* itch wide cover, 21:9, 1260 x 540 */
+  .wide { width: 1260px; height: 540px; }
+  .wide .glow.c { width: 560px; height: 360px; left: -140px; top: -100px; }
+  .wide .glow.b { width: 520px; height: 320px; left: 560px; top: 260px; }
+  .wide .glow.p { width: 520px; height: 560px; right: -40px; top: 0; }
+  .wide .brand { left: 64px; top: 64px; width: 600px; }
+  .wide .studio { font-size: 88px; }
+  .wide .plate { height: 84px; padding: 0 20px; }
+  .wide .theme { font-size: 60px; }
+  .wide .underline { width: 380px; }
+  .wide .tagline { font-size: 23px; max-width: 560px; }
+  .wide .chips { max-width: 580px; }
+  .wide .by { left: 64px; bottom: 28px; }
+  .wide .girl { width: 360px; right: 24px; top: 16px; }
+  .wide .ui.panel { left: 690px; top: 70px; transform: perspective(1400px) rotateY(-12deg) rotateZ(1deg) scale(.9); transform-origin: left top; }
+  .wide .ui.menuwrap { left: 900px; top: 150px; }
 </style>
 </head>
 <body>
@@ -196,12 +248,15 @@ const chips = `<div class="chips">
   <div class="chip on">Glass panels</div><div class="chip">System font</div><div class="chip">Crisp icons</div>
   <div class="chip">Finder-style workspace</div><div class="chip">Toolbar folders</div>
   <div class="chip pk">Right-click character menu</div></div>`;
+const chipsShort = `<div class="chips">
+  <div class="chip on">Glass panels</div><div class="chip">Finder-style workspace</div><div class="chip">Toolbar folders</div>
+  <div class="chip pk">Right-click menu</div><div class="chip">Graphics preset per camera</div></div>`;
 const brand = (tag) => `<div class="brand">
   <div class="wordmark"><div class="studio">STUDIO</div><div class="plate"><div class="theme">THEME</div></div></div>
-  <div class="underline"></div><div class="tagline">${tag}</div>${chips}</div>`;
+  <div class="underline"></div><div class="tagline">${tag}</div>${layout === 'cover' ? '' : layout === 'itchbanner' ? chipsShort : chips}</div>`;
 const by = `<div class="by">HONEY SELECT 2 STUDIO PLUGINS · <b>ALBATROSS LABS</b></div>`;
 
-const B = layout === 'banner';
+const B = layout === 'banner' || layout === 'itchbanner' || layout === 'wide' || layout === 'cover';
 // menu sits beside her, with the cursor at its top-left corner where the right-click landed
 const menuWrap = `<div class="ui menuwrap">${menu}<div class="cursor" style="left:-12px;top:-14px">${I.cursor}</div></div>`;
 const extra = B ? '' : `<div class="ui panel2" style="position:absolute;z-index:4;left:${layout === 'social' ? 230 : 290}px;top:${layout === 'social' ? 404 : 452}px;transform:scale(${layout === 'social' ? .6 : .78});transform-origin:left top">${ws(0, 0, 250)}</div>`;
@@ -209,11 +264,11 @@ const extra = B ? '' : `<div class="ui panel2" style="position:absolute;z-index:
 document.getElementById('root').innerHTML = `
   <div class="stage ${layout}">
     <div class="grid"></div><div class="glow c"></div><div class="glow b"></div><div class="glow p"></div>
-    ${brand(layout !== 'social32'
+    ${brand(layout === 'cover' ? 'Studio’s dated menus,<br>rebuilt as clean glass for<br><b>Honey Select 2 Studio</b>.' : layout === 'itchbanner' ? '<b>Honey Select 2 Studio</b>’s menus, rebuilt as clean glass.' : layout !== 'social32'
       ? 'Studio’s dated menus, rebuilt as clean glass for<br><b>Honey Select 2 Studio</b>. Same buttons, same places.'
       : 'Studio’s dated menus, rebuilt as clean glass for <b>Honey Select 2 Studio</b>. Same buttons in the same places, so there’s nothing to relearn.')}
     <div class="girl"><img src="bunny-theme.png"></div>
-    ${panel}${extra}${menuWrap}
+    ${layout === 'cover' ? '' : panel}${extra}${menuWrap}
     ${by}
   </div>`;
 </script>

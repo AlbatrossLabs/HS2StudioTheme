@@ -146,15 +146,39 @@ namespace HS2StudioTheme
 
         private void Scan()
         {
-            // New buttons: only when the toolbar's children change (names cost an allocation each).
-            if (_rt.childCount != _scannedCount || Time.frameCount % 60 == 0)
+            // New buttons: only when the toolbar's children change (names cost an allocation each), and a slow
+            // safety pass for a button renamed in place.
+            if (_rt.childCount != _scannedCount || Time.frameCount % 600 == 0)
             {
                 _scannedCount = _rt.childCount;
                 ScanChildren();
             }
             if (!_latticeSet) InitLattice();
-            if (Time.frameCount % 60 == 0) foreach (var b in _buttons.Values) if (b != null) MuteKkapiDrag(b);   // KKAPI adds it in edit mode
+            if (Time.frameCount % 120 == 0) foreach (var b in _buttons.Values) if (b != null) MuteKkapiDrag(b);   // KKAPI adds it in edit mode
             CheckMoved();
+        }
+
+        private int _shownKey = int.MinValue;
+        private readonly Dictionary<RectTransform, string> _keyFor = new Dictionary<RectTransform, string>();
+
+        /// <summary>
+        /// Every 5 frames: did a button appear or disappear (Studio swaps Axis and Target, a plugin hides its
+        /// button)? Then the layout runs; otherwise it doesn't (it used to run every 600 frames regardless, a
+        /// 2-3 ms hitch).
+        /// </summary>
+        private bool ShownChanged()
+        {
+            if (Time.frameCount % 5 != 0) return false;   // a button that appears in a cell sits there only briefly
+            int key = 17, i = 0;
+            foreach (var t in _buttons.Values)
+            {
+                i++;
+                if (t != null && t.gameObject.activeSelf) key = key * 31 + i;
+            }
+            if (key == _shownKey) return false;
+            bool first = _shownKey == int.MinValue;
+            _shownKey = key;
+            return !first;
         }
 
         private void ScanChildren()
@@ -164,9 +188,21 @@ namespace HS2StudioTheme
                 var t = _rt.GetChild(i) as RectTransform;
                 if (t == null || t.name.StartsWith(ThemedButton.OwnPrefix) || t.GetComponent<Button>() == null) continue;
                 RectTransform known;
-                if (_buttons.TryGetValue(t.name, out known) && known == t) continue;
-                if (known != null && known != t) continue;   // a second object with the same name: keep the first
-                _buttons[t.name] = t;
+                if (_keyFor.ContainsKey(t)) continue;
+                string key = t.name;
+                if (_buttons.TryGetValue(key, out known) && known == t) continue;
+                if (known != null)
+                {
+                    // A second button with the same name (two plugins naming theirs alike): it gets a key of its
+                    // own. Left out, it stayed wherever its plugin put it, under a button the grid moved there.
+                    int n = 2;
+                    while (_buttons.TryGetValue(t.name + " #" + n, out known) && known != null && known != t) n++;
+                    if (known == t) continue;
+                    key = t.name + " #" + n;
+                    StudioThemePlugin.Log.LogInfo("Toolbar: two buttons named \"" + t.name + "\"; the second is \"" + key + "\"");
+                }
+                _buttons[key] = t;
+                _keyFor[t] = key;
                 _natural[t] = t.anchoredPosition;
                 _size = t.sizeDelta;
                 if (t.GetComponent<ToolbarDrag>() == null) t.gameObject.AddComponent<ToolbarDrag>().Owner = this;
@@ -240,7 +276,7 @@ namespace HS2StudioTheme
             if (_removed) return;
             Scan();   // every frame: cheap, and puts back a KKAPI re-layout before it's ever drawn
             // Only when something changed (new button, move, folder); a slow safety pass otherwise.
-            if (_dragging == null && (_layoutDirty || Time.frameCount % 600 == 0)) Layout();
+            if (_dragging == null && (_layoutDirty || ShownChanged())) Layout();
             if (_dragging != null && _pendingCell != NoCell) UpdateDragPreview();   // the push waits for a short hold
             Glide();
             if (_open != null && Input.GetMouseButtonDown(0) && !PointerOver(_panel) && !PointerOver(_open.Rt) && _dragging == null) Close();
@@ -506,8 +542,10 @@ namespace HS2StudioTheme
         }
 
         /// <summary>
-        /// The layout with <paramref name="key"/> dropped in <paramref name="cell"/>: an empty cell just takes it;
-        /// an occupied one pushes its button along (down the column, then on to the next) up to the first gap.
+        /// The layout with <paramref name="key"/> dropped in <paramref name="cell"/>: an empty cell just takes it.
+        /// An occupied one swaps: its button moves into the cell the dragged one came from, nothing else moves,
+        /// and dragging back swaps them back. Only a button with no cell to give (out of a folder) pushes the
+        /// occupant along (down the column, then on to the next) up to the first gap.
         /// </summary>
         private Dictionary<string, Vector2Int> WithDrop(Dictionary<string, Vector2Int> placed, string key, Vector2Int cell)
         {
@@ -516,6 +554,15 @@ namespace HS2StudioTheme
             // Cells kept for buttons that aren't showing (a plugin not loaded) are free to drop on: an empty-looking
             // spot never pushes anything. That button finds a free cell when it shows up again.
             var res = new Dictionary<string, Vector2Int>();
+            Vector2Int from;
+            string occupant;
+            if (placed.TryGetValue(key, out from) && from != cell && byCell.TryGetValue(cell, out occupant))
+            {
+                byCell[cell] = key;
+                byCell[from] = occupant;
+                foreach (var kv in byCell) res[kv.Value] = kv.Key;
+                return res;
+            }
             string cur = key, other;
             var c = cell;
             int guard = 0;
@@ -743,7 +790,7 @@ namespace HS2StudioTheme
         private Vector2 _dragScreen;
         private Vector2Int _pendingCell = NoCell;
         private float _pendingSince;
-        private const float PushDelay = 0.35f;   // hold this long near an occupied cell's edge before it makes room
+        private const float PushDelay = 0.6f;    // hold this long near an occupied cell's edge before it swaps / makes room
 
         /// <summary>
         /// iPhone-style: over the middle of a button or folder, that one grows (let go to put them in a
@@ -818,8 +865,10 @@ namespace HS2StudioTheme
         private string KeyOf(RectTransform t)
         {
             foreach (var f in _folders.Values) if (f.Rt == t) return "@" + f.Id;
-            if (t.name == "Button Target" && _buttons.ContainsKey("Button Axis")) return "Button Axis";
-            return t.name;
+            string k;
+            if (!_keyFor.TryGetValue(t, out k)) k = t.name;
+            if (k == "Button Target" && _buttons.ContainsKey("Button Axis")) return "Button Axis";
+            return k;
         }
 
         private void Drop(RectTransform dragged, Vector2 screen, RectTransform target)

@@ -17,10 +17,11 @@ namespace HS2StudioTheme
         private Image _chevronImage;
         private bool _removed, _lastOpen;
 
-        public static DisclosureChevron Attach(Button button, GameObject section)
+        public static DisclosureChevron Attach(Button button, GameObject section, bool toHeaderEnd = false)
         {
             if (button == null || button.image == null || button.GetComponent<DisclosureChevron>() != null) return null;
             var c = button.gameObject.AddComponent<DisclosureChevron>();
+            c._placed = !toHeaderEnd;   // only section headers move their fold button to the right end
             c.Init(button.image, section);
             return c;
         }
@@ -55,11 +56,45 @@ namespace HS2StudioTheme
             LateUpdate();
         }
 
+        private bool _placed;
+        private Vector3 _origLocal;
+        private bool _moved;
+
+        /// <summary>
+        /// A small fold button in the middle of a wide header (Screen Effect): move the button itself to the
+        /// header's right end, so the chevron and what you click are together where the eye expects them.
+        /// Waits until the header has its laid-out width.
+        /// </summary>
+        private void Place()
+        {
+            var rt = (RectTransform)transform;
+            var header = rt.parent as RectTransform;
+            if (header == null) { _placed = true; return; }
+            var hr = header.rect;
+            if (hr.width <= 1f) return;   // not laid out yet
+            _placed = true;
+            var r = rt.rect;
+            if (r.width > r.height * 3f) return;            // spans the header: chevron already at its right end
+            if (r.width > hr.width * 0.5f) return;
+            var corners = new Vector3[4];
+            header.GetWorldCorners(corners);
+            float headerRight = corners[2].x;
+            rt.GetWorldCorners(corners);
+            float right = corners[2].x;
+            float inset = 6f * Mathf.Abs(rt.lossyScale.x);
+            float dx = headerRight - inset - right;
+            if (Mathf.Abs(dx) < 0.5f * Mathf.Abs(rt.lossyScale.x)) return;
+            _origLocal = rt.localPosition;
+            _moved = true;
+            rt.position += new Vector3(dx, 0f, 0f);
+        }
+
         private bool Open() { return _section == null || _section.activeSelf; }
 
         private void LateUpdate()
         {
             if (_removed) return;
+            if (!_placed) Place();
             bool open = Open();
             if (open == _lastOpen) return;
             _lastOpen = open;
@@ -71,6 +106,7 @@ namespace HS2StudioTheme
             if (_removed) return;
             _removed = true;
             if (_image != null) _image.color = _imageColor;
+            if (_moved) transform.localPosition = _origLocal;
             if (_chevron != null) Destroy(_chevron.gameObject);
             Destroy(this);
         }

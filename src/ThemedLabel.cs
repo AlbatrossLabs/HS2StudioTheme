@@ -9,7 +9,7 @@ namespace HS2StudioTheme
     /// transparent, so translation and game code keep writing to it; this mirrors whatever it says.
     /// State is serialised so copies (dropdown items made from a template) show their own text.
     /// </summary>
-    internal class ThemedLabel : MonoBehaviour
+    internal class ThemedLabel : MonoBehaviour, ITick
     {
         [SerializeField] private bool _themed;
         [SerializeField] private TMPro.TMP_Text _source;
@@ -41,6 +41,9 @@ namespace HS2StudioTheme
             themed.Init(source, strong, size, alpha);
             return themed;
         }
+
+        private void OnEnable() { Ticker.Add(this); }
+        private void OnDisable() { Ticker.Remove(this); }
 
         private void Awake()
         {
@@ -90,12 +93,50 @@ namespace HS2StudioTheme
             Mirror();
         }
 
+        /// <summary>The theme's own label (or the clip frame around it), the part that's safe to move.</summary>
+        private RectTransform Shown()
+        {
+            if (_label == null) return null;
+            var parent = _label.transform.parent;
+            return parent != null && parent != transform && parent.GetComponent<Marquee>() != null
+                ? (RectTransform)parent : _label.rectTransform;
+        }
+
+        /// <summary>
+        /// Line the label up with a check box on its row: its middle on the box's middle, and room up to just
+        /// before the box (Studio's text boxes stop short, so names were cut early). Only the theme's own label
+        /// moves; the game's text object stays where it is.
+        /// </summary>
+        public void AlignToBox(RectTransform box)
+        {
+            var rt = Shown();
+            if (rt == null || box == null) return;
+            var c = new Vector3[4];
+            box.GetWorldCorners(c);
+            float boxMid = (c[0].y + c[1].y) / 2f, boxLeft = c[0].x;
+            rt.GetWorldCorners(c);
+            float mid = (c[0].y + c[1].y) / 2f, right = c[2].x;
+            float scale = Mathf.Abs(rt.lossyScale.y);
+            if (scale <= 0f) return;
+            float dy = (boxMid - mid) / scale;
+            float dx = (boxLeft - 6f * scale - right) / scale;
+            if (Mathf.Abs(dy) < 0.5f && dx < 1f) return;
+            if (Mathf.Abs(dy) > 12f) return;   // not the same row after all
+            var oMin = rt.offsetMin; var oMax = rt.offsetMax;
+            rt.offsetMin = new Vector2(oMin.x, oMin.y + dy);
+            rt.offsetMax = new Vector2(oMax.x + Mathf.Max(0f, dx), oMax.y + dy);
+        }
+
         private void Hide()
         {
             var c = _sourceColor;
             c.a = 0f;
             _source.color = c;
         }
+
+        private static int s_stagger;
+        private readonly int _phase = (s_stagger++) & 3;
+        private int _hotUntil;
 
         private void Mirror()
         {
@@ -104,11 +145,16 @@ namespace HS2StudioTheme
             {
                 _last = text;
                 _label.text = Labels.Plain(text);
+                _hotUntil = Time.frameCount + 60;   // a value being dragged: follow it every frame for a while
             }
         }
 
-        private void LateUpdate()
+        public void Tick()   // was LateUpdate: now called by Ticker
         {
+            // A hundred-odd labels with System open: each looks every 4th frame (labels take turns), or every
+            // frame for a second after its text changed, so a number that follows a slider stays smooth.
+            int f = Time.frameCount;
+            if (((f + _phase) & 3) != 0 && f > _hotUntil) return;
             if (_removed || !_live || _source == null) return;
             Mirror();
             if (_source.color.a > 0f)
@@ -135,6 +181,14 @@ namespace HS2StudioTheme
             _label.alignment = (TextAnchor)((int)_label.alignment / 3 * 3);
             var m = Labels.Frame(_label).GetComponent<Marquee>();
             if (m != null) m.SetAlignment(_label.alignment);
+        }
+
+        /// <summary>Move where the shown label starts by <paramref name="dx"/> (either way); the game's text stays put.</summary>
+        public void ShiftLeft(float dx)
+        {
+            if (_label == null || Mathf.Abs(dx) < 0.5f) return;
+            var rt = Labels.Frame(_label);
+            rt.offsetMin = new Vector2(rt.offsetMin.x + dx, rt.offsetMin.y);
         }
 
         public void Inset(float left)

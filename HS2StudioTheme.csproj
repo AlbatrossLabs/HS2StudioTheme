@@ -8,7 +8,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <OutputPath>bin\$(Configuration)\</OutputPath>
     <DebugType>embedded</DebugType>
-    <Version>0.17.3</Version>
+    <Version>1.0.0</Version>
 
     <!--
       Every build copies the DLL to BepInEx\plugins\AlbatrossLabs\HS2StudioTheme\ under this folder.

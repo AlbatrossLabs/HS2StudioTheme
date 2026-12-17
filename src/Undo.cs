@@ -19,7 +19,7 @@ namespace HS2StudioTheme
             for (int i = _steps.Count - 1; i >= 0; i--)
             {
                 try { _steps[i](); }
-                catch (Exception e) { StudioThemePlugin.Log.LogDebug("Restore step failed: " + e.Message); }
+                catch (Exception e) { StudioThemePlugin.Log.LogDebug("Restore step failed: " + e.GetType().Name + " " + e.Message); }
             }
             _steps.Clear();
         }

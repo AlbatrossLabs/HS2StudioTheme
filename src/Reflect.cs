@@ -11,7 +11,8 @@ namespace HS2StudioTheme
         public static Type Type(string name)
         {
             Type t;
-            if (!Cache.TryGetValue(name, out t)) Cache[name] = t = HarmonyLib.AccessTools.TypeByName(name);
+            // A miss isn't kept: another plugin's assembly may not be loaded yet (Graphics loads after this one).
+            if (!Cache.TryGetValue(name, out t)) { t = HarmonyLib.AccessTools.TypeByName(name); if (t != null) Cache[name] = t; }
             return t;
         }
     }

@@ -106,6 +106,74 @@ namespace HS2StudioTheme
         private static int _lastKey = -2, _nextCheck;
         private static System.Reflection.PropertyInfo _ctrlProp;
 
+        /// <summary>
+        /// Graphics 3.x has its own Near Clip (camera module). When it's on, Graphics checks the camera's near
+        /// plane every frame, and if it differs from its own it writes its own back into the camera and into
+        /// Studio's lens (which Cinemachine copies onto the camera before drawing). Two hooks keep a camera's own
+        /// Clip: Graphics' writes carry ours instead (its far plane stays), and its every-frame check sees the
+        /// value it expects, so it doesn't redo its camera work each frame. A camera left at the default keeps
+        /// Graphics' Near Clip. Hooked from the plugin's Start, once Graphics is loaded.
+        /// </summary>
+        public static void PatchGraphics(HarmonyLib.Harmony harmony)
+        {
+            var type = Reflect.Type("HS2PostProcessing.Modules.CameraRendering");
+            if (type == null) { StudioThemePlugin.Log.LogDebug("Culling distance: Graphics 3.x not found"); return; }
+            var setClip = HarmonyLib.AccessTools.Method(type, "SetClip", new[] { typeof(Camera), typeof(float), typeof(float) });
+            var update = HarmonyLib.AccessTools.GetDeclaredMethods(type).FirstOrDefault(m => m.Name == "Update" && m.GetParameters().Length == 1);
+            _graphicsNear = HarmonyLib.AccessTools.Field(type, "_near");
+            _paramValue = _graphicsNear != null ? HarmonyLib.AccessTools.Property(_graphicsNear.FieldType, "Value") : null;
+            if (setClip == null) { StudioThemePlugin.Log.LogWarning("Culling distance: Graphics' SetClip not found; its Near Clip will win"); return; }
+            harmony.Patch(setClip, prefix: new HarmonyLib.HarmonyMethod(typeof(CameraClip), nameof(BeforeGraphicsSetClip)));
+            if (update != null && _paramValue != null)
+                harmony.Patch(update, prefix: new HarmonyLib.HarmonyMethod(typeof(CameraClip), nameof(BeforeGraphicsUpdate)),
+                    postfix: new HarmonyLib.HarmonyMethod(typeof(CameraClip), nameof(AfterGraphicsUpdate)));
+            StudioThemePlugin.Log.LogInfo("Culling distance: kept over Graphics' Near Clip");
+        }
+
+        private static System.Reflection.FieldInfo _graphicsNear;
+        private static System.Reflection.PropertyInfo _paramValue;
+
+        /// <summary>Studio's camera, if it's this one, with a Clip of its own: that distance; otherwise -1.</summary>
+        private static float OwnClipFor(Camera cam)
+        {
+            if (cam == null) return -1f;
+            var main = _camera != null ? _camera : Camera.main;
+            if (main != null && cam != main) return -1f;   // Studio's camera only, not reflection or effect cameras
+            float want = Current;
+            return Mathf.Abs(want - Default) < 1e-4f ? -1f : want;
+        }
+
+        private static void BeforeGraphicsSetClip(Camera __0, ref float __1)
+        {
+            try { float want = OwnClipFor(__0); if (want > 0f) __1 = want; } catch { }
+        }
+
+        private static Camera _swapped;
+
+        /// <summary>Graphics' every-frame check compares the camera with its own Near Clip: show it that for the check.</summary>
+        private static void BeforeGraphicsUpdate(object __instance, out float __state)
+        {
+            __state = -1f;
+            try
+            {
+                var cam = _camera != null ? _camera : Camera.main;
+                if (OwnClipFor(cam) <= 0f) return;
+                float theirs = (float)_paramValue.GetValue(_graphicsNear.GetValue(__instance), null);
+                if (theirs <= 0f) return;
+                __state = cam.nearClipPlane;
+                _swapped = cam;
+                cam.nearClipPlane = theirs;
+            }
+            catch { __state = -1f; }
+        }
+
+        private static void AfterGraphicsUpdate(float __state)
+        {
+            if (__state <= 0f || _swapped == null) return;
+            try { _swapped.nearClipPlane = __state; } catch { }
+            _swapped = null;
+        }
+
         public static void Apply()
         {
             // Every frame from the camera bar: the full check (reflection) only when the distance or the camera
