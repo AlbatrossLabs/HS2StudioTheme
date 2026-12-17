@@ -6,3 +6,4 @@ _to_delete/
 
 # Release zips are uploaded to GitHub Releases by release.bat, not committed.
 releases/
+/brag-output

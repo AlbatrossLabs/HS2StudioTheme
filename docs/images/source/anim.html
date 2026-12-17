@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  /* Animated README clips, 900 x 520: ?scene=picker | workspace | toolbar | cameras.
+     window.setT(seconds) draws the frame for that moment (no CSS transitions), so shot_gifs.py can
+     step through it frame by frame. Same look as features.html. */
+  :root {
+    --bg: #0a0d18; --text: #e8ecf8; --muted: #8b95b5; --cyan: #22d3ee; --pink: #f472b6; --neon: #6ee7b7;
+    --blue: #0a84ff; --glass: rgba(28,30,38,.86); --glassline: rgba(255,255,255,.14); --red: #ff453a;
+    --row: #eceef4; --dim: #8e93a3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); font-family: 'Inter', sans-serif; }
+  .stage { position: relative; overflow: hidden; background: var(--bg); width: 900px; height: 520px; }
+  .grid { position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 40px 40px; }
+  .glow { position: absolute; border-radius: 50%; filter: blur(70px); }
+  .glow.c { background: rgba(34,211,238,.14); width: 460px; height: 300px; left: -140px; top: -120px; }
+  .glow.p { background: rgba(244,114,182,.18); width: 460px; height: 380px; right: -120px; bottom: -160px; }
+  .label { position: absolute; left: 32px; bottom: 20px; font-size: 12px; font-weight: 700; letter-spacing: 2.2px; color: var(--muted); z-index: 3; }
+  .label b { background: linear-gradient(90deg, var(--cyan), var(--pink)); -webkit-background-clip: text; color: transparent; }
+
+  .glass { position: absolute; background: var(--glass); border: 1px solid var(--glassline); border-radius: 14px;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); color: #f2f3f7; }
+  .row { height: 29px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 8px; font-size: 13.5px; color: var(--row); white-space: nowrap; position: relative; overflow: hidden; }
+  .row.on { background: var(--blue); color: #fff; }
+  .row.path { background: rgba(255,255,255,.13); }
+  .row.hov { background: rgba(255,255,255,.07); }
+  .row .ch { margin-left: auto; color: #9aa0b0; font-size: 13px; }
+  .colhead { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: var(--dim); padding: 2px 10px 8px; }
+  .crumb { position: absolute; left: 10px; right: 10px; bottom: 9px; height: 26px; border-radius: 8px; background: rgba(255,255,255,.07); display: flex; align-items: center; padding: 0 10px; font-size: 12.5px; color: var(--dim); white-space: nowrap; }
+  .crumb b { color: #fff; font-weight: 600; }
+  .rail { width: 78px; padding: 8px 7px; display: flex; flex-direction: column; gap: 6px; }
+  .rail .tab { height: 62px; border-radius: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 12px; font-weight: 500; color: #e9eaf0; }
+  .rail .tab.on { background: var(--blue); color: #fff; }
+  .clip { overflow: hidden; flex: 1; position: relative; }
+  .clip span { display: inline-block; white-space: nowrap; }
+
+  .ws { padding: 10px 10px 12px; }
+  .ws .wtitle { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; font-weight: 700; padding: 0 4px 9px; }
+  .ws .wtitle span { color: var(--dim); font-weight: 500; font-size: 12px; }
+  .ws .row { height: 28px; gap: 7px; padding: 0 8px; font-size: 13px; }
+  .ws .row.k1 { padding-left: 24px; } .ws .row.k2 { padding-left: 40px; }
+  .ws .row.off { color: #6d7282; }
+  .menu { padding: 6px; width: 236px; }
+  .menu .mhead { display: flex; align-items: center; gap: 8px; padding: 6px 9px 8px; font-size: 12.5px; font-weight: 700; color: #fff; }
+  .menu .dot { width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg, var(--pink), #a78bfa); display: grid; place-items: center; }
+  .item { height: 27px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; border-radius: 7px; font-size: 13px; color: var(--row); white-space: nowrap; gap: 10px; }
+  .item span { color: var(--dim); font-size: 12px; }
+  .item.hot { background: var(--blue); color: #fff; } .item.hot span { color: rgba(255,255,255,.85); }
+  .item.del { color: var(--red); }
+  .sep { height: 1px; margin: 5px 8px; background: rgba(255,255,255,.12); }
+  .seg { display: flex; gap: 4px; } .seg i { font-style: normal; font-size: 11.5px; padding: 2px 8px; border-radius: 6px; color: var(--dim); }
+  .seg i.on { background: var(--blue); color: #fff; }
+
+  .tb .b, .b { position: absolute; width: 44px; height: 44px; border-radius: 11px; background: rgba(28,30,38,.92); border: 1px solid var(--glassline); display: grid; place-items: center; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  .b.on { background: var(--blue); border-color: var(--blue); }
+  .folder { grid-template-columns: 1fr 1fr; gap: 3px; padding: 7px; place-items: center; }
+  .fpanel { padding: 12px; width: 140px; }
+  .fpanel .ft { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+  .tip { position: absolute; z-index: 7; background: rgba(20,22,28,.96); border: 1px solid var(--glassline); border-radius: 8px; padding: 5px 10px; font-size: 12px; color: #fff; white-space: nowrap; }
+  .tip span { color: var(--dim); margin-left: 8px; }
+
+  .cbar { display: flex; align-items: flex-end; gap: 6px; padding: 6px 8px; border-radius: 13px; height: 44px; }
+  .cbar .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: rgba(255,255,255,.07); }
+  .slot { display: flex; flex-direction: column; gap: 3px; align-items: center; }
+  .slot .save { width: 30px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.18); }
+  .slot .pill { width: 30px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: rgba(255,255,255,.10); color: #fff; }
+  .slot .pill.cur { background: var(--blue); }
+  .slot .pill.empty { color: #6d7282; background: rgba(255,255,255,.04); }
+  .cbar .pm { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; color: #dfe3ec; background: rgba(255,255,255,.07); font-size: 15px; }
+  .cbar .camsel { margin-left: 6px; height: 26px; border-radius: 8px; background: rgba(255,255,255,.09); display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12.5px; color: #fff; white-space: nowrap; }
+  .card { padding: 14px 16px; width: 420px; }
+  .card .ln { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; font-size: 12.5px; color: var(--row); }
+  .card .lbl { width: 40px; }
+  .cap { height: 23px; border-radius: 999px; padding: 0 10px; display: grid; place-items: center; font-size: 12px; background: rgba(255,255,255,.09); }
+  .cap.on { background: var(--blue); color: #fff; }
+  .fld { height: 24px; border-radius: 7px; background: rgba(255,255,255,.09); display: grid; place-items: center; font-size: 12px; color: #fff; width: 62px; }
+  .sl { position: relative; height: 4px; border-radius: 2px; background: rgba(255,255,255,.16); flex: 1; margin: 0 8px; }
+  .sl i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--blue); }
+  .sl b { position: absolute; top: -6px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+  .preset { height: 26px; border-radius: 8px; background: rgba(255,255,255,.10); display: flex; align-items: center; justify-content: space-between; padding: 0 10px; font-size: 12.5px; color: #fff; }
+  .note { font-size: 11px; color: var(--dim); margin: 2px 0 5px; }
+  .view { overflow: hidden; border-radius: 14px; border: 1px solid var(--glassline); box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+  .view .img { position: absolute; inset: 0; background: url(render.jpg) 48% 40% / auto 118% no-repeat; }
+  .view .tint { position: absolute; inset: 0; mix-blend-mode: multiply; }
+  .view .tag { position: absolute; left: 12px; bottom: 12px; font-size: 12px; font-weight: 600; color: #0a0d18; background: var(--neon); padding: 4px 10px; border-radius: 999px; }
+
+  .callout { position: absolute; z-index: 6; font-size: 13px; font-weight: 600; color: #0a0d18; background: var(--neon); padding: 5px 11px; border-radius: 999px; white-space: nowrap; }
+  .callout.pk { background: var(--pink); }
+  .cursor { position: absolute; z-index: 20; left: 0; top: 0; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); pointer-events: none; }
+  .ring { position: absolute; z-index: 19; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 2px solid rgba(255,255,255,.9); pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="grid"></div><div class="glow c"></div><div class="glow p"></div>
+  <div id="ui"></div>
+  <div class="ring" id="ring" style="opacity:0"></div>
+  <div class="cursor" id="cursor"></div>
+  <div class="label" id="label"></div>
+</div>
+<script>
+const scene = new URLSearchParams(location.search).get('scene') || 'picker';
+const $ = (id) => document.getElementById(id);
+const S = (d, w = 16, c = '#e6e8ee', sw = 1.5) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const P = {
+  add: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v9M7.5 12h9"/>',
+  anim: '<circle cx="14.5" cy="4.3" r="1.6"/><path d="M8 9.5l3.5-2.2 3 1.4 1.8 3 3 .8M11.5 7.3l-1.3 5.4 3.6 2.8 .9 5M10.2 12.7l-2.4 3.6-3.8.6"/>',
+  sound: '<path d="M9 18V5.5l11-2.5v12.5"/><ellipse cx="6.6" cy="18" rx="2.6" ry="2.2"/><ellipse cx="17.6" cy="15.5" rx="2.6" ry="2.2"/>',
+  sys: '<circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4"/>',
+  eye: '<path d="M2 12c2.6-4.4 5.8-6.4 10-6.4s7.4 2 10 6.4c-2.6 4.4-5.8 6.4-10 6.4S4.6 16.4 2 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  eyeoff: '<path d="M2 12c2.6-4.4 5.8-6.4 10-6.4s7.4 2 10 6.4c-2.6 4.4-5.8 6.4-10 6.4S4.6 16.4 2 12z"/><path d="M4 20L20 4"/>',
+  folder: '<path d="M3 6.5c0-.9.7-1.6 1.6-1.6h4.6l1.9 2.1h8.3c.9 0 1.6.7 1.6 1.6v9.3c0 .9-.7 1.6-1.6 1.6H4.6c-.9 0-1.6-.7-1.6-1.6z"/>',
+  person: '<circle cx="12" cy="7.5" r="4"/><path d="M4.5 21c.7-4.4 3.7-6.8 7.5-6.8s6.8 2.4 7.5 6.8"/>',
+  light: '<circle cx="12" cy="10" r="5.5"/><path d="M9.5 19.5h5M10.5 22h3"/>',
+  cam: '<rect x="2.5" y="7" width="13" height="10.5" rx="2"/><path d="M15.5 11l6-3.2v8.8l-6-3.2"/>',
+  item: '<path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M4 7.4l8 4.6 8-4.6M12 12v9.2"/>',
+  route: '<circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="6" r="2.2"/><path d="M7 18h6a3 3 0 000-6h-2a3 3 0 010-6h6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
+  redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  map: '<path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
+  bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9V16h7v-2.1A6 6 0 0012 3z"/>',
+  center: '<circle cx="12" cy="12" r="2.5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  node: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 6h7M18 8.5v7"/>',
+  palette: '<path d="M12 3a9 9 0 100 18c1.2 0 1.8-.8 1.8-1.7 0-1.2-1-1.6-1-2.6 0-.9.7-1.6 1.7-1.6H17a4 4 0 004-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/>',
+  move: '<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
+  rot: '<path d="M20 12a8 8 0 11-2.4-5.7"/><path d="M20 4v4.5h-4.5"/>',
+  scale: '<rect x="3" y="11" width="10" height="10" rx="1.5"/><path d="M13 3h8v8M21 3l-9 9"/>',
+  rec: '<circle cx="12" cy="12" r="5" fill="#ff453a" stroke="#ff453a"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+};
+const ic = (k, w = 16, c = '#e6e8ee', sw = 1.5) => S(P[k], w, c, sw);
+const ARROW = `<svg width="22" height="28" viewBox="0 0 22 28"><path d="M2 2v20l5.2-4.8 3.6 8 3.4-1.5-3.6-7.9H18z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+const HAND = `<svg width="26" height="28" viewBox="0 0 26 28"><path d="M8 13V4.5a2 2 0 014 0V12V3a2 2 0 014 0v9-7a2 2 0 014 0v8-4a2 2 0 014 0v9c0 5-3.5 9-8.5 9h-1.5c-3 0-5-1.4-6.6-3.6L2.6 15.6a2 2 0 013-2.6z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+
+// ---- timing helpers ----
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = (p) => p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, p) => a + (b - a) * p;
+// centre of an element (stage coordinates), with an optional offset
+function at(id, dx = 0, dy = 0) {
+  const r = $(id).getBoundingClientRect(), s = $('stage').getBoundingClientRect();
+  return [r.left - s.left + r.width / 2 + dx, r.top - s.top + r.height / 2 + dy];
+}
+// keys: [[time, [x, y]], ...]; holds between keys that share a point, eases between others
+function path(t, keys) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 0; i < keys.length - 1; i++) {
+    const [t0, p0] = keys[i], [t1, p1] = keys[i + 1];
+    if (t <= t1) { const p = ease(prog(t, t0, t1)); return [lerp(p0[0], p1[0], p), lerp(p0[1], p1[1], p)]; }
+  }
+  return keys[keys.length - 1][1];
+}
+function cursor(t, keys, clicks, hand) {
+  const [x, y] = path(t, keys);
+  const c = $('cursor');
+  c.innerHTML = hand ? HAND : ARROW;
+  const press = clicks.some(ct => t >= ct && t < ct + .12);
+  c.style.transform = `translate(${x - (hand ? 9 : 2)}px, ${y - 2}px) scale(${press ? .88 : 1})`;
+  const ring = $('ring');
+  const last = clicks.filter(ct => t >= ct && t < ct + .35).pop();
+  if (last !== undefined) { const p = prog(t, last, last + .35); ring.style.left = x + 'px'; ring.style.top = y + 'px'; ring.style.opacity = (1 - p) * .9; ring.style.transform = `scale(${.5 + p})`; }
+  else ring.style.opacity = 0;
+}
+const show = (id, o) => { const e = $(id); e.style.opacity = o; e.style.visibility = o <= 0.01 ? 'hidden' : 'visible'; };
+
+const SC = {};
+
+// ---- 1. Column-view picker ----
+SC.picker = {
+  len: 6.4, label: 'ANIM › ANIMATIONS, AS FINDER COLUMNS',
+  build() {
+    const col = (id, head, rows, chev) => `<div id="${id}" style="width:172px;position:relative">
+      <div class="colhead">${head}</div>
+      ${rows.map((r, i) => `<div class="row" id="${id}${i}"><div class="clip"><span>${r}</span></div>${chev ? '<span class="ch">›</span>' : ''}</div>`).join('')}</div>`;
+    return `<div class="glass rail" style="left:32px;top:40px">
+        <div class="tab">${ic('add', 26)}Add</div><div class="tab on">${ic('anim', 26, '#fff')}Anim</div>
+        <div class="tab">${ic('sound', 26)}Sound</div><div class="tab">${ic('sys', 26)}System</div></div>
+      <div class="glass" style="left:120px;top:40px;width:170px;padding:10px 8px">
+        ${['Current State', 'Kinematics', 'Animations', 'Voice', 'Outfit', 'Joint Adjust…', 'Face'].map((r, i) => `<div class="row ${i === 2 ? 'path' : ''}">${r}</div>`).join('')}</div>
+      <div class="glass" style="left:300px;top:40px;width:568px;height:332px;padding:12px 8px 44px;display:flex;gap:6px">
+        ${col('g', 'GROUP', ['Character', 'Dance', 'Pose', 'Sit', 'Lie down', 'Item', 'Motion 2'], true)}
+        <div style="width:1px;background:rgba(255,255,255,.10)"></div>
+        ${col('c', 'CATEGORY', ['Standing', 'Walking', 'Leaning', 'Arms', 'Hands on hips', 'Looking back'], true)}
+        <div style="width:1px;background:rgba(255,255,255,.10)"></div>
+        ${col('a', 'ANIMATION', ['Idle 1', 'Idle 2', 'Idle 3', 'Look around', 'Stretch', 'Wave hello', 'Hands behind the back, glancing over the shoulder'], false)}
+        <div class="crumb" id="crumb"></div></div>`;
+  },
+  init() {
+    const sp = document.querySelector('#a6 .clip span'), box = document.querySelector('#a6 .clip');
+    this.full = sp.textContent; this.over = sp.scrollWidth - box.clientWidth + 4;
+    let s = this.full; while (s.length > 1) { sp.textContent = s.trim() + '…'; if (sp.scrollWidth <= box.clientWidth) break; s = s.slice(0, -1); }
+    this.short = sp.textContent; sp.textContent = this.full;
+    this.k = [[0, at('g2', 30, 10)], [.55, at('g0', 10)], [.85, at('g0', 10)], [1.45, at('c0', 10)], [1.85, at('c0', 10)], [2.45, at('a1', 10)], [2.85, at('a1', 10)], [3.4, at('a6', 30)], [5.9, at('a6', 30)], [6.4, at('g2', 30, 10)]];
+  },
+  draw(t) {
+    const cat = prog(t, .85, 1.0), ani = prog(t, 1.85, 2.0);
+    show('c', cat); show('a', ani);
+    $('g0').className = 'row ' + (t >= .85 ? 'path' : t > .5 ? 'hov' : '');
+    $('c0').className = 'row ' + (t >= 1.85 ? 'path' : t > 1.4 && t >= .85 ? 'hov' : '');
+    $('a1').className = 'row ' + (t >= 2.85 ? 'on' : t > 2.4 ? 'hov' : '');
+    const hover = t > 3.35 && t < 5.9;
+    $('a6').className = 'row ' + (hover ? 'hov' : '');
+    const sp = document.querySelector('#a6 .clip span');
+    if (hover) {
+      sp.textContent = this.full;
+      const p = t < 3.7 ? 0 : t < 4.9 ? ease(prog(t, 3.7, 4.9)) : t < 5.3 ? 1 : 1 - ease(prog(t, 5.3, 5.85));
+      sp.style.transform = `translateX(${-this.over * p}px)`;
+    } else { sp.textContent = this.short; sp.style.transform = 'none'; }
+    const parts = ['Animations'];
+    if (t >= .85) parts.push('Character'); if (t >= 1.85) parts.push('Standing'); if (t >= 2.85) parts.push('Idle 2');
+    $('crumb').innerHTML = parts.map((p, i) => i === parts.length - 1 ? `<b>${p}</b>` : p).join(' &nbsp;›&nbsp; ');
+    cursor(t, this.k, [.85, 1.85, 2.85]);
+  },
+};
+
+// ---- 2. Workspace, right-click menu, light eye ----
+SC.workspace = {
+  len: 6.6, label: 'WORKSPACE AND RIGHT-CLICK MENU',
+  build() {
+    const r = (id, cls, kids, icon, name) => `<div class="row ${cls}" id="${id}">${kids ? ic('down', 11, '#9aa0b0', 2) : '<span style="width:11px"></span>'}<span id="${id}e">${ic('eye', 15, '#cfd3dc')}</span><span id="${id}i">${icon}</span><span>${name}</span></div>`;
+    return `<div class="glass ws" style="left:32px;top:36px;width:320px">
+        <div class="wtitle">Workspace<span>16 objects</span></div>
+        ${r('w0', '', true, ic('folder', 15, '#ffd60a'), 'Pool scene')}
+        ${r('w1', 'k1', true, ic('person', 15, '#f0f0f0'), 'Bunny')}
+        ${r('w2', 'k2', false, ic('item', 15, '#64d2ff'), 'Pool float')}
+        ${r('w3', 'k1', false, ic('light', 15, '#ffd60a'), 'Key light')}
+        ${r('w4', 'k1', false, ic('light', 15, '#ffd60a'), 'Rim light')}
+        ${r('w5', 'k1', false, ic('cam', 15, '#bf5af2'), 'Camera 1')}
+        ${r('w6', 'k1', false, ic('route', 15, '#30d158'), 'Walk to the pool')}</div>
+      <div class="glass menu" id="menu" style="left:372px;top:56px">
+        <div class="mhead"><div class="dot">${ic('person', 12, '#fff', 2)}</div>Bunny</div>
+        <div class="item">Focus camera<span>F</span></div><div class="item">Hide</div><div class="item">Rename…</div>
+        <div class="sep"></div>
+        <div class="item">Kinematics…</div><div class="item">Animations…</div><div class="item">Outfit…</div>
+        <div class="item" id="mcl">Clothing<span>›</span></div>
+        <div class="sep"></div>
+        <div class="item">Duplicate<span>Ctrl+D</span></div><div class="item del">Delete<span>Del</span></div></div>
+      <div class="glass menu" id="fly" style="left:614px;top:222px;width:236px">
+        ${['Top', 'Bottom', 'Bra', 'Shoes', 'All'].map((n, i) => `<div class="item">${n}<span class="seg" id="s${i}"><i>On</i><i>Half</i><i>Off</i></span></div>`).join('')}</div>
+      <div class="callout pk" id="lt" style="left:110px;top:300px">Hidden light = light off</div>`;
+  },
+  init() {
+    this.k = [[0, [250, 420]], [.6, at('w1', 40)], [1.6, at('w1', 40)], [2.1, at('mcl', 0)], [2.5, at('mcl', 0)], [3.0, at('s3', 30)], [3.3, at('s3', 30)], [3.8, [560, 440]], [4.0, [560, 440]], [4.5, at('w4e')], [6.1, at('w4e')], [6.6, [250, 420]]];
+  },
+  draw(t) {
+    const open = t >= .95 && t < 3.9;
+    show('menu', open ? prog(t, .95, 1.1) : 0);
+    show('fly', t >= 2.3 && t < 3.9 ? prog(t, 2.3, 2.45) : 0);
+    $('mcl').className = 'item ' + (t >= 2.25 && t < 3.9 ? 'hot' : '');
+    $('w1').className = 'row k1 ' + (t >= .95 ? 'on' : t > .55 ? 'hov' : '');
+    ['w1e', 'w1i'].forEach(id => $(id).style.filter = t >= .95 ? 'brightness(3)' : 'none');
+    const states = [0, 0, 1, t >= 3.3 ? 2 : 0, 0];
+    states.forEach((s, i) => [...$('s' + i).children].forEach((e, j) => e.className = j === s ? 'on' : ''));
+    const off = t >= 4.85 && t < 5.95;
+    $('w4').className = 'row k1 ' + (off ? 'off' : t > 4.4 ? 'hov' : '');
+    $('w4e').innerHTML = ic(off ? 'eyeoff' : 'eye', 15, off ? '#6d7282' : '#cfd3dc');
+    $('w4i').style.opacity = off ? .35 : 1;
+    show('lt', off ? prog(t, 4.85, 5.0) : 0);
+    cursor(t, this.k, [.95, 2.25, 3.3, 4.0, 4.85, 5.95]);
+  },
+};
+
+// ---- 3. Toolbar folders and swap ----
+SC.toolbar = {
+  len: 7.0, label: 'TOOL BUTTONS: FOLDERS AND SWAPS',
+  cell: (c, r) => [60 + c * 54, 50 + r * 54],
+  build() {
+    const B = (id, k, c, r, cls = '', col = '#e6e8ee') => { const [x, y] = this.cell(c, r); return `<div class="b ${cls}" id="${id}" style="left:${x}px;top:${y}px">${ic(k, 20, col)}</div>`; };
+    return B('bu', 'undo', 0, 0) + B('br', 'redo', 1, 0) + B('bt', 'target', 2, 0, 'on', '#fff')
+      + B('bm', 'map', 0, 1) + B('bb', 'bulb', 1, 1) + B('bc', 'center', 2, 1)
+      + B('bk', 'clock', 0, 2) + B('bn', 'node', 1, 2) + B('bp', 'palette', 2, 2)
+      + B('bv', 'move', 0, 3, 'on', '#fff') + B('bo', 'rot', 1, 3) + B('bs', 'scale', 2, 3)
+      + B('bx', 'rec', 0, 4) + B('bq', 'search', 1, 4)
+      + `<div class="b folder" id="fold" style="left:${this.cell(0, 2)[0]}px;top:${this.cell(0, 2)[1]}px;display:grid">${ic('clock', 13, '#fff')}${ic('rec', 13)}</div>
+         <div class="glass fpanel" id="fp" style="left:${this.cell(0, 2)[0] + 172}px;top:${this.cell(0, 2)[1] - 14}px"><div class="ft">Plugins</div>
+           <div style="display:flex;gap:9px"><div class="b" style="position:relative">${ic('clock', 20)}</div><div class="b" style="position:relative">${ic('rec', 20)}</div></div></div>
+         <div class="callout" id="c1" style="left:420px;top:150px">Drop on a button: a folder</div>
+         <div class="callout pk" id="c2" style="left:420px;top:150px">Drop on a taken spot: they swap</div>
+         <div class="tip" id="tip" style="left:30px;top:16px">Undo<span>Ctrl+Z</span></div>`;
+  },
+  init() {
+    const c = (cc, r, dx = 0, dy = 0) => { const [x, y] = this.cell(cc, r); return [x + 22 + dx, y + 22 + dy]; };
+    this.c = c;
+    this.k = [[0, c(0, 0, 4, 4)], [.6, c(0, 0, 4, 4)], [1.1, c(0, 4)], [1.3, c(0, 4)], [2.2, c(0, 2)], [2.6, c(0, 2)], [3.0, c(0, 2)], [3.5, [300, 400]], [3.7, [300, 400]],
+      [4.1, c(1, 1)], [4.3, c(1, 1)], [4.9, c(0, 1, 18, 0)], [5.9, c(0, 1, 18, 0)], [6.4, [300, 400]], [7.0, c(0, 0, 4, 4)]];
+  },
+  put(id, x, y, s = 1, z = 1) { const e = $(id); e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.transform = `scale(${s})`; e.style.zIndex = z; },
+  draw(t) {
+    const [cx, cy] = path(t, this.k);
+    show('tip', t < .9 ? 1 : 0);
+    // part 1: record onto timeline
+    const dragging1 = t >= 1.3 && t < 2.6;
+    const merged = t >= 2.6;
+    const [rx, ry] = this.cell(0, 4);
+    if (dragging1) this.put('bx', cx - 22, cy - 22, 1.08, 10); else this.put('bx', rx, ry);
+    $('bx').style.boxShadow = dragging1 ? '0 10px 26px rgba(0,0,0,.6), 0 0 0 2px #6ee7b7' : '';
+    const over = dragging1 && t > 2.05;
+    const [kx, ky] = this.cell(0, 2);
+    this.put('bk', kx, ky, over ? 1.15 : 1);
+    show('bx', merged && t < 6.95 ? 0 : 1); show('bk', merged && t < 6.95 ? 0 : 1);
+    show('fold', merged && t < 6.95 ? 1 : 0);
+    show('fp', t >= 3.0 && t < 3.7 ? prog(t, 3.0, 3.15) : 0);
+    show('c1', t >= 2.6 && t < 3.9 ? 1 : 0);
+    // part 2: bulb to the edge of map's cell, hold, swap
+    const [bx0, by0] = this.cell(1, 1), [mx0, my0] = this.cell(0, 1);
+    const dragging2 = t >= 4.3 && t < 5.9;
+    const swapP = ease(prog(t, 5.5, 5.75));
+    if (dragging2) this.put('bb', cx - 22, cy - 22, 1.08, 10);
+    else if (t >= 5.9 && t < 6.95) this.put('bb', mx0, my0);
+    else this.put('bb', bx0, by0);
+    $('bb').style.boxShadow = dragging2 ? '0 10px 26px rgba(0,0,0,.6), 0 0 0 2px #f472b6' : '';
+    if (t >= 5.5 && t < 6.95) this.put('bm', lerp(mx0, bx0, swapP), lerp(my0, by0, swapP)); else this.put('bm', mx0, my0);
+    show('c2', t >= 5.5 && t < 6.9 ? 1 : 0);
+    cursor(t, this.k, [3.0, 3.7], dragging1 || dragging2);
+  },
+};
+
+// ---- 4. Camera views with their own Graphics preset ----
+SC.cameras = {
+  len: 6.0, label: 'EACH VIEW KEEPS ITS GRAPHICS PRESET AND CLIP',
+  views: [
+    { name: 'Day pool', pos: ['0.00', '1.12', '-2.40'], fov: .30, clip: .12, tint: [255, 246, 232], br: 1.35, sat: 1.05 },
+    { name: 'Night pool', pos: ['0.85', '1.40', '-1.90'], fov: .46, clip: .38, tint: [70, 92, 190], br: .95, sat: .9 },
+    { name: 'Golden hour', pos: ['-1.10', '1.05', '-2.85'], fov: .22, clip: .24, tint: [255, 214, 150], br: 1.3, sat: .95 },
+  ],
+  build() {
+    const slot = (n, cls) => `<div class="slot"><div class="save"></div><div class="pill ${cls}" id="p${n}">${n}</div></div>`;
+    return `<div class="glass cbar" style="left:236px;top:18px">
+        <div class="ic">${ic('sliders', 16)}</div><div class="ic">${ic('target', 16)}</div>
+        ${slot(1, '')}${slot(2, '')}${slot(3, '')}${slot(4, 'empty')}${slot(5, 'empty')}
+        <div class="pm">+</div><div class="pm">−</div>
+        <div class="camsel">${ic('cam', 14)}Free camera ${ic('down', 11, '#9aa0b0', 2)}</div></div>
+      <div class="glass card" style="left:32px;top:92px">
+        <div class="ln"><div class="cap on">Pos:</div><div class="fld" id="f0"></div><div class="fld" id="f1"></div><div class="fld" id="f2"></div><div class="cap">${ic('lock', 13)}</div></div>
+        <div class="ln"><div class="lbl">FOV:</div><div class="fld" id="fv"></div><div class="sl"><i id="fvi"></i><b id="fvb"></b></div></div>
+        <div class="ln"><div class="lbl">Clip:</div><div class="fld" id="cl"></div><div class="sl"><i id="cli"></i><b id="clb"></b></div></div>
+        <div class="note">Graphics preset for this camera (loads when you switch to it)</div>
+        <div class="preset"><span id="pn"></span>${ic('down', 11, '#cfd3dc', 2)}</div></div>
+      <div class="view" id="vw" style="position:absolute;left:484px;top:92px;width:384px;height:300px">
+        <div class="img" id="img"></div><div class="tint" id="tint"></div><div class="tag" id="tag"></div></div>`;
+  },
+  init() { this.k = [[0, at('p1', 0, 4)], [.7, at('p2', 0, 4)], [.9, at('p2', 0, 4)], [2.2, at('p2', 0, 4)], [2.6, at('p3', 0, 4)], [2.8, at('p3', 0, 4)], [4.1, at('p3', 0, 4)], [4.5, at('p1', 0, 4)], [6.0, at('p1', 0, 4)]]; },
+  draw(t) {
+    const sw = [[0, 0], [.85, 1], [2.75, 2], [4.65, 0]];
+    let cur = 0, prev = 0, start = -9;
+    sw.forEach(([ts, v], i) => { if (t >= ts) { prev = cur; cur = v; start = ts; } });
+    if (t < .85) { prev = 0; start = -9; }
+    const p = ease(prog(t, start, start + .35));
+    const A = this.views[prev], B = this.views[cur];
+    const mix = (a, b) => lerp(a, b, p);
+    [1, 2, 3].forEach(n => $('p' + n).className = 'pill ' + (n - 1 === cur ? 'cur' : ''));
+    B.pos.forEach((v, i) => $('f' + i).textContent = p < .5 ? A.pos[i] : v);
+    const fov = mix(A.fov, B.fov), clip = mix(A.clip, B.clip);
+    $('fv').textContent = Math.round(20 + fov * 60); $('fvi').style.width = fov * 100 + '%'; $('fvb').style.left = fov * 100 + '%';
+    $('cl').textContent = (clip * 5).toFixed(2); $('cli').style.width = clip * 100 + '%'; $('clb').style.left = clip * 100 + '%';
+    $('pn').textContent = p < .5 ? A.name : B.name; $('tag').textContent = p < .5 ? A.name : B.name;
+    const tint = A.tint.map((c, i) => Math.round(mix(c, B.tint[i])));
+    $('tint').style.background = `rgb(${tint.join(',')})`;
+    $('img').style.filter = `brightness(${mix(A.br, B.br)}) saturate(${mix(A.sat, B.sat)})`;
+    cursor(t, this.k, [.85, 2.75, 4.65]);
+  },
+};
+
+const s = SC[scene];
+const SIZE = { picker: [900, 420], workspace: [900, 420], toolbar: [640, 360], cameras: [900, 440] }[scene];
+$('stage').style.width = SIZE[0] + 'px'; $('stage').style.height = SIZE[1] + 'px';
+window.SIZE = SIZE;
+$('ui').innerHTML = s.build();
+$('label').innerHTML = `<b>STUDIO THEME</b> · ${s.label}`;
+window.LEN = s.len;
+let ready = false;
+window.setT = (t) => { if (!ready) { s.init(); ready = true; } s.draw(t); return true; };
+</script>
+</body>
+</html>

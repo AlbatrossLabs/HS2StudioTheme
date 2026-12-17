@@ -5,3 +5,4 @@
 - `shot.py` renders them at 2x into `docs/images` (needs Python with Playwright and Chrome). Resize `social-preview.png` to 1280 x 640 afterwards, since GitHub takes up to 1 MB.
 - `shot_itch.py` renders the itch.io images from the same file at 2x: `?layout=cover` (630 x 500, the itch cover) and `?layout=itchbanner` (1200 x 300, the page banner).
 - `features.html` draws four 1280 x 720 feature images (`?shot=menu | workspace | cameras | buttons`); `shot_features.py` renders them at 2x as `feature-*.png`.
+- `anim.html` animates four README clips (`?scene=picker | workspace | toolbar | cameras`); `shot_gifs.py` steps through them frame by frame and encodes `gif-*.gif` with ffmpeg.

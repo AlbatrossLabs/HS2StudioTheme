@@ -13,6 +13,24 @@
 
 Studio Theme restyles every menu, list and panel in Studio with glass panels, the Windows system font and crisp line icons. Buttons stay where they were and do what they always did, so there's next to nothing to relearn. Turn it off from the settings and Studio's original look is back instantly, without a restart.
 
+## A quick look
+
+**Animations and items open as Finder columns.** Long names end in "…" and scroll on hover; the breadcrumb keeps the path.
+
+<p align="center"><img src="docs/images/gif-picker.gif" alt="Column-view animation picker" width="760"></p>
+
+**A Finder-style workspace with a right-click menu.** Focus, rename, duplicate, pose and dress a character from one menu. Hide a light and it turns off.
+
+<p align="center"><img src="docs/images/gif-workspace.gif" alt="Workspace and right-click menu" width="760"></p>
+
+**Every camera keeps its own look.** Give each saved view a Graphics preset and a culling distance; clicking its number loads both.
+
+<p align="center"><img src="docs/images/gif-cameras.gif" alt="Camera views with their own Graphics preset" width="760"></p>
+
+**Tool buttons that stay out of the way.** Drop one button on another for a folder, or on the edge of a taken spot to swap the two.
+
+<p align="center"><img src="docs/images/gif-toolbar.gif" alt="Toolbar folders and swaps" width="540"></p>
+
 ## Highlights
 
 - **Glass everywhere.** The main menu, every list and panel that Add, Anim, Sound and System open, the Exit dialog, the sound players and the gizmo panel, all in one consistent look with Apple-style check boxes, sliders, fields and dropdowns.
